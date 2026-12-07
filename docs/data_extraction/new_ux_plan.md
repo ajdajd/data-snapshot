@@ -3,6 +3,11 @@
 Date: 2026-12-07. Status: readable review and batched review rounds implemented.
 Baseline: local tag `v1`, commit `66319cf`. Branch: `codex/new-ux`.
 
+Navigation uses sentence case: Input → Data model → Values → Export. The three
+review pages share panel widths/heights, a bordered image panel and an unbordered
+content panel. Export keeps the download and one bundle-description caption;
+approval and validation behavior remain unchanged.
+
 ## Visual hierarchy — 2026-12-07
 
 The Data Model page now has a clear title/status, the latest explanation above

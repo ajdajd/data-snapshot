@@ -41,12 +41,12 @@ alongside any saved LLM results. The default favors an LLM result for the curren
 revision. Selecting example values makes no API call. Paid actions default off; enabling them
 only enables explicit proposal/revision and extraction buttons, with the existing
 shared $5 accounting guardrails. Upload a PNG, optionally select **Preprocess with
-Docling**, and click **Generate Data Model**. One click saves the image, runs local
+Docling**, and click **Generate data model**. One click saves the image, runs local
 offline standard Docling if chosen, and requests a proposal. It opens as a draft
 for review, never automatic acceptance. Docling defaults off after the mixed
 six-image P1 comparison; see the notebook for findings and costs.
 
-In **Data Model**, review **What will be extracted** and **Review decisions**
+In **Data model**, review **What will be extracted** and **Review decisions**
 beside the PNG. Categories, result types, extraction policy, context scopes and
 unresolved questions are visible without opening forms. The latest reply appears
 above the compact extraction plan. **What each part means** contains detailed
@@ -66,7 +66,7 @@ submitted text, omits empty reviewer messages and uses readable request statuses
 applying a draft never accepts it. Pending
 proposals and unsent feedback block acceptance. Failures require an explicit
 retry, and saved requests recover across refresh without being submitted again.
-Use **Extract values with LLM** for live value extraction.
+Use **Extract values with LLM** in **Values** for live value extraction.
 Extract/load values, review and correct them beside the image, then save reviewed
 data before downloading. Saved work resumes under
 `data/structured_data_trials/reviewer_sessions/`. Model changes invalidate older

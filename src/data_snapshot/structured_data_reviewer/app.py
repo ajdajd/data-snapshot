@@ -21,7 +21,6 @@ from data_snapshot.structured_data_extraction.accepted_extraction import (
 )
 from data_snapshot.structured_data_extraction.data_review import (
     load_data_review,
-    reviewed_export,
     save_data_review,
 )
 from data_snapshot.structured_data_extraction.sdmx_export import export_bundle
@@ -163,7 +162,7 @@ def _input(workspace: Path) -> None:
     )
     if (
         st.button(
-            "Generate Data Model",
+            "Generate data model",
             disabled=upload is None or not _live_allowed(),
             key="preprocess_upload",
             type="primary",
@@ -630,7 +629,7 @@ def _edit_values(state: dict[str, Any], prefix: str) -> dict[str, Any]:
 
 
 def _data(directory: Path) -> None:
-    st.subheader("Review the extracted values")
+    st.header("Review the extracted values")
     session = load_session(directory)
     if session.accepted_revision is None or _dirty(directory):
         st.info(
@@ -750,17 +749,13 @@ def _data(directory: Path) -> None:
 
 
 def _export(directory: Path) -> None:
-    st.subheader("Save a reviewed result")
-    st.write(
-        "The export includes the accepted data model, reviewed values, source fingerprints and unresolved content."
-    )
+    st.header("Export reviewed values")
     if _dirty(directory) or _data_dirty(directory):
         st.warning("Save/review or discard your unsaved changes before exporting.")
         return
     extraction = _select_extraction(directory)
     if extraction:
         try:
-            payload = reviewed_export(directory, extraction)
             bundle = export_bundle(directory, extraction)
             st.download_button(
                 "Download SDMX-JSON bundle",
@@ -770,19 +765,12 @@ def _export(directory: Path) -> None:
                 key="download_reviewed",
             )
             st.caption(
-                "ZIP: snapshot, SDMX structure and data, review record and checksum manifest."
+                "ZIP includes the image, SDMX data and snapshot-specific structure, review record, and checksums."
             )
-            st.success(
-                "SDMX schemas, local references and reviewed-data round-trip validated."
-            )
-            st.caption("Origin: " + payload["data_origin"])
         except (ValueError, OSError, ValidationError, SchemaValidationError) as error:
             _error(error)
     else:
-        st.info("Review and save a result set in Data before exporting.")
-    st.caption(
-        "Uses snapshot-specific LOCAL structures and codes. Unknown context and estimates are preserved; numerical correctness still requires review."
-    )
+        st.info("Review and save a result set in Values before exporting.")
 
 
 parser = argparse.ArgumentParser(description=__doc__)
@@ -861,7 +849,9 @@ stage = (
     st.segmented_control(
         "Review stage",
         ["Input", "Model", "Data", "Export"],
-        format_func=lambda stage: "Data Model" if stage == "Model" else stage,
+        format_func=lambda stage: {"Model": "Data model", "Data": "Values"}.get(
+            stage, stage
+        ),
         key="stage",
         width="stretch",
     )
@@ -872,14 +862,14 @@ if stage == "Input":
     _input(args.workspace)
 elif active:
     directory = Path(active)
-    left, right = st.columns([1, 1.4] if stage == "Model" else [1, 1.15], gap="large")
+    left, right = st.columns([1, 1.4], gap="large")
     with left:
         with st.container(height=760, border=True):
             st.image(str(directory / "input.png"), width="stretch")
             used_docling = load_session(directory).docling_sha256 is not None
             st.caption("Docling preprocessing: " + ("Yes" if used_docling else "No"))
     with right:
-        with st.container(height=760, border=stage != "Model"):
+        with st.container(height=760, border=False):
             if stage == "Model":
                 _model(directory)
             elif stage == "Data":

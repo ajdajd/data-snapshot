@@ -601,15 +601,28 @@ def test_income_model_scope_edit_to_reviewed_download(app) -> None:
     assert [item.value for item in app.subheader] == ["Upload", "Resume saved work"]
     assert app.button[0].key == "preprocess_upload"
     assert app.button(key="preprocess_upload").proto.type == "primary"
-    assert app.button(key="preprocess_upload").label == "Generate Data Model"
+    assert app.button(key="preprocess_upload").label == "Generate data model"
     assert not app.checkbox(key="use_docling").value
     assert app.button(key="open_example").proto.type == "secondary"
     assert not app.expander[0].proto.expanded
     assert not any("One image →" in item.value for item in app.caption)
     assert [
         option.content for option in app.segmented_control(key="stage").proto.options
-    ] == ["Input", "Data Model", "Data", "Export"]
+    ] == ["Input", "Data model", "Values", "Export"]
     app.button(key="open_example").click().run()
+
+    def panel_layout():
+        return (
+            [c.proto.weight for c in app.get("column")],
+            [
+                c.proto.flex_container.border
+                for c in app.get("flex_container")
+                if c.proto.height_config.pixel_height == 760
+            ],
+        )
+
+    layout = panel_layout()
+    assert layout[1] == [True, False]
     assert "Docling preprocessing" not in [item.label for item in app.expander]
     assert any(item.value == "Docling preprocessing: Yes" for item in app.caption)
     assert app.button(key="save_model").label == "Save data model draft"
@@ -634,12 +647,17 @@ def test_income_model_scope_edit_to_reviewed_download(app) -> None:
     )
     assert "cat_remittances" not in context.applies_to[0].where[0].category_ids
     app.button(key="accept_model").click().run()
+    assert panel_layout() == layout
+    assert "Review the extracted values" in [e.value for e in app.header]
     assert app.button(key="extract_live").label == "Extract values with LLM"
     assert app.button(key="extract_live").disabled
     assert "load_preloaded" not in [button.key for button in app.button]
     assert not app.exception and len(app.dataframe[0].value) == 8
     app.button(key="approve_data").click().run()
     assert not app.exception and len(app.get("download_button")) == 1
+    assert panel_layout() == layout
+    assert "Export reviewed values" in [e.value for e in app.header]
+    assert not app.success
     assert not app.error
     assert load_session(directory).accepted_revision == 2
 

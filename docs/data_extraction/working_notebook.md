@@ -6,6 +6,15 @@ is motivation for preserving evidence, not a required output of this prototype.
 
 ## Current plan
 
+**Consistent review panels — 2026-12-07:** navigation now reads Input → Data model
+→ Values → Export. Generate data model also uses sentence case. All three review
+pages use the same panel widths, heights, heading level and border treatment to
+keep the image in place. Export now presents the result selector, download and
+one bundle-description caption; repeated explanations and validation messages are
+removed. Export approval and SDMX validation still run through the bundle exporter.
+53 offline review-journey checks passed, including equal panel widths/borders
+across the three stages. No API calls; browser alignment remains to be checked.
+
 **Reviewing suggested revisions — 2026-12-07:** replaced the changed-record list
 and full-model comparison with one Changes to review table. Only changed values
 appear, with current/proposed text; nested definitions, scopes and question answers
