@@ -12,6 +12,7 @@ from typing import Any
 from data_snapshot.structured_data_extraction.accepted_extraction import (
     accepted_result_model,
 )
+from data_snapshot.structured_data_extraction.data_review import initial_data_review
 from data_snapshot.structured_data_extraction.llm import _write_json
 from data_snapshot.structured_data_extraction.model_review import (
     apply_proposal,
@@ -119,6 +120,10 @@ def load_preloaded_values(session_dir: Path, case: dict[str, Any]) -> Path:
     output.mkdir(parents=True)
     _write_json(output / "working_model.json", model.model_dump(mode="json"))
     _write_json(output / "observations.json", checked)
+    _write_json(
+        output / "data_review.json",
+        initial_data_review(output, checked, "Preloaded example"),
+    )
     _write_json(
         output / "run.json",
         {

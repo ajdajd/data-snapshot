@@ -621,9 +621,6 @@ def _edit_values(state: dict[str, Any], prefix: str) -> dict[str, Any]:
             st.caption(
                 "Bounds are retained in export. Bounds editing is not available in this prototype."
             )
-    st.caption(
-        "Source text and method need review alongside values. Original generated values are retained. Editing a number does not prove it matches the image."
-    )
     st.session_state["working_data"][prefix] = data
     return data
 
@@ -679,15 +676,15 @@ def _data(directory: Path) -> None:
         return
     try:
         state = load_data_review(extraction)
-        st.caption(
-            "Data origin: " + state["report"].get("data_origin", "Live LLM extraction")
-        )
         if not current_model_matches(directory, state["report"]):
             st.warning(
                 "These data belong to an older data model. They remain saved, but need extraction/review against the current data model before export."
             )
             return
         review = state["review"]
+        st.caption(
+            f"{'Reviewed' if review['reviewed_revision'] is not None else 'Draft'} · Revision {len(review['revisions'])}"
+        )
         prefix = f'data:{extraction}:{len(review["revisions"])}'
         edited = _edit_values(state, prefix)
         dirty = edited != state["working"]
@@ -705,7 +702,11 @@ def _data(directory: Path) -> None:
         except ValidationError as error:
             _error(error)
         with st.container(horizontal=True):
-            if st.button("Save data draft", key="save_data", disabled=checked is None):
+            if st.button(
+                "Save data draft",
+                key="save_data",
+                disabled=checked is None or not dirty,
+            ):
                 save_data_review(
                     directory,
                     extraction,
@@ -719,7 +720,8 @@ def _data(directory: Path) -> None:
                 "Save reviewed data",
                 key="approve_data",
                 type="primary",
-                disabled=checked is None,
+                disabled=checked is None
+                or (not dirty and review["reviewed_revision"] is not None),
             ):
                 save_data_review(
                     directory,

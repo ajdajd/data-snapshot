@@ -264,8 +264,15 @@ def run_accepted_extraction(
     }
 
     def process_output(text: str) -> dict[str, Any]:
+        from .data_review import initial_data_review
+
         result = result_type.model_validate_json(text)
-        _write_json(output_dir / "observations.json", result.model_dump(mode="json"))
+        generated = result.model_dump(mode="json")
+        _write_json(output_dir / "observations.json", generated)
+        _write_json(
+            output_dir / "data_review.json",
+            initial_data_review(output_dir, generated, "LLM extraction"),
+        )
         if not current_model_matches(session_dir, identity):
             return {
                 "status": "stale",

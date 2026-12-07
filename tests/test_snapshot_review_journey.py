@@ -252,6 +252,11 @@ def test_fake_billed_extraction_pins_model_and_keeps_costs(
     assert report["spending"]["running_total_usd"] == "0.001"
     assert report["status"] == ("stale" if changed_while_running else "complete")
     assert len(load_data_review(output)["generated"]["observations"]) == 16
+    review = load_data_review(output)["review"]
+    assert (output / "data_review.json").exists()
+    assert len(review["revisions"]) == 1
+    assert review["revisions"][0]["number"] == 1
+    assert review["reviewed_revision"] is None
     with pytest.raises(ValueError):
         reviewed_export(directory, output)
 
@@ -266,10 +271,10 @@ def test_review_corrections_approval_resume_and_model_invalidation(
     data = copy.deepcopy(load_data_review(output)["working"])
     data["observations"][0]["value"] = 5931
     data["observations"][0]["evidence"]["note"] = "Synthetic review correction"
-    save_data_review(directory, output, data, 0, "Draft author")
+    save_data_review(directory, output, data, 1, "Draft author")
     with pytest.raises(ValueError, match="Review data"):
         reviewed_export(directory, output)
-    approved = save_data_review(directory, output, data, 1, "Approver", reviewed=True)
+    approved = save_data_review(directory, output, data, 2, "Approver", reviewed=True)
     assert approved["review"]["reviewed_by"] == "Approver"
     assert approved["review"]["reviewed_at"]
     assert (
@@ -277,12 +282,12 @@ def test_review_corrections_approval_resume_and_model_invalidation(
     )
     assert (output / "observations.json").read_bytes() == original
     with pytest.raises(ValueError, match="reload"):
-        save_data_review(directory, output, data, 0, "Stale editor")
+        save_data_review(directory, output, data, 1, "Stale editor")
     data["observations"][0]["value"] = 5930
-    revised = save_data_review(directory, output, data, 1, "Reviewer")
+    revised = save_data_review(directory, output, data, 2, "Reviewer")
     assert revised["review"]["reviewed_revision"] is None
     assert revised["review"]["reviewed_by"] is None
-    save_data_review(directory, output, data, 2, "Reviewer", reviewed=True)
+    save_data_review(directory, output, data, 3, "Reviewer", reviewed=True)
     model = load_session(directory).revisions[-1].model
     model.title = "New interpretation"
     save_draft(directory, model, 1, "Reviewer", "Model revision")
@@ -290,7 +295,7 @@ def test_review_corrections_approval_resume_and_model_invalidation(
     with pytest.raises(ValueError, match="current accepted data model"):
         reviewed_export(directory, output)
     with pytest.raises(ValueError, match="Data model changed"):
-        save_data_review(directory, output, data, 2, "Reviewer", reviewed=True)
+        save_data_review(directory, output, data, 3, "Reviewer", reviewed=True)
 
 
 @pytest.mark.parametrize("case_id", ["income", "financing", "education"])
@@ -306,7 +311,7 @@ def test_download_bundle_approval_checksums_and_stale_model(
         directory,
         output,
         load_data_review(output)["working"],
-        0,
+        1,
         "Reviewer",
         reviewed=True,
     )
@@ -337,11 +342,39 @@ def test_changed_generated_values_are_not_silently_reviewed(
     directory = _session(cases["income"], tmp_path)
     output = examples.load_preloaded_values(directory, cases["income"])
     data = load_data_review(output)["working"]
-    save_data_review(directory, output, data, 0, "Reviewer")
+    save_data_review(directory, output, data, 1, "Reviewer")
     data["observations"][0]["value"] = 123
     (output / "observations.json").write_text(json.dumps(data))
     with pytest.raises(ValueError, match="Generated data changed"):
         load_data_review(output)
+
+
+def test_initial_draft_recovery_and_legacy_review_history(
+    cases: dict, tmp_path: Path
+) -> None:
+    """Recover an older extraction without rewriting existing saved approvals."""
+    directory = _session(cases["income"], tmp_path)
+    output = examples.load_preloaded_values(directory, cases["income"])
+    path = output / "data_review.json"
+    initial = load_data_review(output)
+    path.unlink()
+    recovered = load_data_review(output)
+    assert recovered["review"] == initial["review"]
+    assert not path.exists()
+    corrected = copy.deepcopy(recovered["working"])
+    corrected["observations"][0]["value"] = 5931
+    state = save_data_review(directory, output, corrected, 1, "Reviewer", reviewed=True)
+    legacy = state["review"]
+    legacy["revisions"].pop(0)
+    legacy["revisions"][0]["number"] = 1
+    legacy["reviewed_revision"] = 1
+    path.write_text(json.dumps(legacy))
+    before = path.read_bytes()
+    resumed = load_data_review(output)
+    assert resumed["review"] == legacy
+    assert resumed["working"]["observations"][0]["value"] == 5931
+    assert path.read_bytes() == before
+    assert reviewed_export(directory, output)["data"] == corrected
 
 
 def test_upload_uses_offline_docling_and_retains_failure_logs(
@@ -399,7 +432,7 @@ def test_image_only_upload_and_accepted_value_extraction(
         directory,
         output,
         load_data_review(output)["working"],
-        0,
+        1,
         "Reviewer",
         reviewed=True,
     )
@@ -541,7 +574,7 @@ def test_session_rename_preserves_approval_and_failed_write_keeps_name(
         directory,
         values,
         load_data_review(values)["working"],
-        0,
+        1,
         "Reviewer",
         reviewed=True,
     )
@@ -911,6 +944,13 @@ def test_grid_correction_save_and_discard(app) -> None:
     """Carry a native grid edit through validation, saved review, and discarded changes."""
     app.button(key="open_example").click().run()
     app.button(key="accept_model").click().run()
+    assert app.button(key="save_data").disabled
+    assert not app.button(key="approve_data").disabled
+    assert any(e.value == "Draft · Revision 1" for e in app.caption)
+    assert not any(
+        "Data origin:" in e.value or "Editing a number does not prove" in e.value
+        for e in app.caption
+    )
     grid = next(k for k in app.session_state.filtered_state if ":grid:" in k)
     # AppTest has no grid-cell setter; inject the native editor's pending delta.
     app.session_state[grid] = {
@@ -920,13 +960,18 @@ def test_grid_correction_save_and_discard(app) -> None:
     }
     app.run()
     assert not app.exception and any("Unsaved data" in w.value for w in app.warning)
+    assert not app.button(key="save_data").disabled
+    assert not app.button(key="approve_data").disabled
     app.button(key="save_data").click().run()
+    assert app.button(key="save_data").disabled
+    assert not app.button(key="approve_data").disabled
+    assert any(e.value == "Draft · Revision 2" for e in app.caption)
     directory = Path(app.session_state["active_session"])
     extraction = next((directory / "extractions").iterdir())
     assert load_data_review(extraction)["working"]["observations"][0]["value"] == 5931
     assert load_data_review(extraction)["generated"]["observations"][0]["value"] == 5930
     grid = next(
-        k for k in app.session_state.filtered_state if ":grid:" in k and ":1:grid:" in k
+        k for k in app.session_state.filtered_state if ":grid:" in k and ":2:grid:" in k
     )
     app.session_state[grid] = {
         "edited_rows": {0: {"Value": 999.0}},
@@ -938,6 +983,12 @@ def test_grid_correction_save_and_discard(app) -> None:
     assert not app.exception and not app.warning
     app.button(key="approve_data").click().run()
     assert not app.exception and app.get("download_button")
+    app.session_state["stage"] = "Data"
+    app.run()
+    assert not app.exception
+    assert app.button(key="save_data").disabled
+    assert app.button(key="approve_data").disabled
+    assert any(e.value == "Reviewed · Revision 2" for e in app.caption)
 
 
 def test_duplicate_display_labels_preserve_original_categories(app) -> None:
@@ -982,9 +1033,7 @@ def test_saved_result_selector_prefers_live_and_keeps_example_values(
     preloaded = directory / "extractions/preloaded_revision_1"
     selector.select(preloaded).run()
     assert not app.exception and not app.error
-    assert any(
-        "Manually transcribed example values" in item.value for item in app.caption
-    )
+    assert any("Preloaded example" in option for option in selector.options)
     assert len(client.calls) == 1
 
 

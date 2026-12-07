@@ -18,6 +18,30 @@ def _digest(value: dict[str, Any]) -> str:
     ).hexdigest()
 
 
+def initial_data_review(
+    extraction_dir: Path, generated: dict[str, Any], origin: str
+) -> dict[str, Any]:
+    """Treat the persisted extraction as the first, unreviewed draft."""
+    digest = _digest(generated)
+    return {
+        "generated_sha256": digest,
+        "revisions": [
+            {
+                "number": 1,
+                "data": generated,
+                "sha256": digest,
+                "reviewer": origin,
+                "saved_at": datetime.fromtimestamp(
+                    (extraction_dir / "observations.json").stat().st_mtime, timezone.utc
+                ).isoformat(),
+            }
+        ],
+        "reviewed_revision": None,
+        "reviewed_by": None,
+        "reviewed_at": None,
+    }
+
+
 def load_data_review(extraction_dir: Path) -> dict[str, Any]:
     """Load and validate generated results plus any saved correction history.
 
@@ -59,13 +83,15 @@ def load_data_review(extraction_dir: Path) -> dict[str, Any]:
     review = (
         json.loads(path.read_text())
         if path.exists()
-        else {
-            "generated_sha256": _digest(generated),
-            "revisions": [],
-            "reviewed_revision": None,
-            "reviewed_by": None,
-            "reviewed_at": None,
-        }
+        else initial_data_review(
+            extraction_dir,
+            generated,
+            (
+                "Preloaded example"
+                if report["status"] == "preloaded"
+                else "LLM extraction"
+            ),
+        )
     )
     if review["generated_sha256"] != _digest(generated):
         raise ValueError("Generated data changed after review began")
@@ -105,7 +131,7 @@ def save_data_review(
     data : dict
         Edited long results, revalidated against the extraction's model.
     expected_revision : int
-        Data revision the editor loaded, or zero for generated data.
+        Data revision the editor loaded; a new extraction starts at revision one.
     reviewer : str
         Local reviewer label, not an authentication mechanism.
     reviewed : bool, optional

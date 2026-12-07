@@ -67,6 +67,10 @@ applying a draft never accepts it. Pending
 proposals and unsent feedback block acceptance. Failures require an explicit
 retry, and saved requests recover across refresh without being submitted again.
 Use **Extract values with LLM** in **Values** for live value extraction.
+Successful extractions start as saved **Draft 1**. **Save data draft** enables
+only for valid unsaved edits. **Save reviewed data** can approve an unchanged
+draft; after approval it disables until values change. Existing saved histories
+retain their revision numbers and approvals.
 Extract/load values, review and correct them beside the image, then save reviewed
 data before downloading. Saved work resumes under
 `data/structured_data_trials/reviewer_sessions/`. Model changes invalidate older

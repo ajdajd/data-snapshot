@@ -6,6 +6,18 @@ is motivation for preserving evidence, not a required output of this prototype.
 
 ## Current plan
 
+**Values draft lifecycle — 2026-12-07:** a successful extraction now saves its
+original values as unreviewed Draft 1. Preloaded examples use the same lifecycle.
+Older extractions without review history recover that baseline from their saved
+observations; existing revision numbers and approvals are preserved. Save data
+draft is disabled until there are valid unsaved edits. Save reviewed data remains
+available to approve unchanged, unreviewed values, then disables until another
+edit. Values shows the saved revision and review status. Removed the data-origin
+and redundant source/method-review captions. No API calls were needed.
+66 offline lifecycle, review-journey and SDMX-export checks passed, including
+unchanged-data approval and compatibility with older saved histories. Browser
+appearance remains unverified.
+
 **Consistent review panels — 2026-12-07:** navigation now reads Input → Data model
 → Values → Export. Generate data model also uses sentence case. All three review
 pages use the same panel widths, heights, heading level and border treatment to
