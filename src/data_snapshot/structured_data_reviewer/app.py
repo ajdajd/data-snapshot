@@ -26,7 +26,16 @@ from data_snapshot.structured_data_extraction.data_review import (
 )
 from data_snapshot.structured_data_extraction.sdmx_export import export_bundle
 from data_snapshot.structured_data_extraction.llm import _DEFAULT_LEDGER, _write_json
-from data_snapshot.structured_data_extraction.model_proposal import run_model_proposal
+from data_snapshot.structured_data_extraction.review_round import (
+    Feedback,
+    run_review_round,
+)
+from data_snapshot.structured_data_extraction.review_state import (
+    Draft,
+    Turn,
+    load_review_state,
+    save_review_state,
+)
 from data_snapshot.structured_data_extraction.model_review import (
     accept_model,
     apply_proposal,
@@ -46,6 +55,9 @@ from data_snapshot.structured_data_reviewer.examples import (
 )
 from data_snapshot.structured_data_reviewer.model_forms import edit_model
 from data_snapshot.structured_data_reviewer.model_summary import render_model_summary
+from data_snapshot.structured_data_reviewer.review_feedback import (
+    render_review_feedback,
+)
 from data_snapshot.structured_data_reviewer.session_names import (
     session_name,
     save_session_name,
@@ -144,6 +156,11 @@ def _input(workspace: Path) -> None:
     st.subheader("Upload")
     upload = st.file_uploader("Upload one PNG", type=["png"], key="png_upload")
     use_docling = st.checkbox("Preprocess with Docling", value=False, key="use_docling")
+    comments = st.text_area(
+        "Other comments",
+        key="upload_comments",
+        placeholder="Optional context or requests for the initial data model.",
+    )
     if (
         st.button(
             "Generate Data Model",
@@ -163,10 +180,22 @@ def _input(workspace: Path) -> None:
                         upload.getvalue(), workspace, use_docling
                     )
                     proposal = directory / "proposals" / uuid.uuid4().hex
-                    report = run_model_proposal(
+                    review = load_review_state(directory)
+                    review.turns.append(
+                        Turn(
+                            id=proposal.name,
+                            base_sha256=None,
+                            feedback=Feedback(answers=[], comments=comments.strip()),
+                            status="submitted",
+                        )
+                    )
+                    review.drafts["initial"] = Draft(comments=comments)
+                    save_review_state(directory, review)
+                    report = run_review_round(
                         directory / "input.png",
                         directory / "native.json" if use_docling else None,
                         proposal,
+                        feedback=Feedback(answers=[], comments=comments.strip()),
                         execute=True,
                         batch_id="interactive_model_review",
                         ledger_path=args.ledger,
@@ -176,6 +205,15 @@ def _input(workspace: Path) -> None:
                         apply_proposal(
                             directory, proposal, 0, st.session_state["reviewer"]
                         )
+                review = load_review_state(directory)
+                review.turns[-1].status = (
+                    "applied" if report["status"] == "proposed" else "failed"
+                )
+                if report["status"] == "proposed":
+                    review.drafts["initial"] = Draft(epoch=1)
+                if report["status"] != "proposed":
+                    review.drafts["initial"] = Draft(comments=comments)
+                save_review_state(directory, review)
                 st.session_state.update(
                     active_session=str(directory),
                     active_example=None,
@@ -253,103 +291,6 @@ def _input(workspace: Path) -> None:
                     _error(error)
 
 
-def _proposal(directory: Path, session: Any) -> None:
-    current = session.revisions[-1].model if session.revisions else None
-    instruction_key = "assistant_instruction:" + str(directory)
-    if st.session_state.pop("clear_revision_instruction", None) == instruction_key:
-        st.session_state[instruction_key] = ""
-    instruction = st.text_area(
-        "How should the LLM revise the data model?",
-        key=instruction_key,
-        placeholder="For example: apply the population note to labor income only.",
-    )
-    label = "Ask for a data model revision" if current else "Propose a data model"
-    st.caption(
-        "This sends the image and Docling evidence to the configured LLM and uses the shared research budget. You accept the data model separately."
-    )
-    if (
-        st.button(
-            label,
-            key="request_proposal",
-            disabled=not _live_allowed()
-            or (current is not None and not instruction.strip()),
-        )
-        and _live_allowed()
-    ):
-        if _dirty(directory) or _data_dirty(directory):
-            st.error(
-                "Save or discard your data model or data edits before requesting a revision."
-            )
-        else:
-            output = directory / "proposals" / uuid.uuid4().hex
-            try:
-                # The same pending action is never submitted again on a widget rerun.
-                signature = (
-                    str(directory),
-                    session.revisions[-1].sha256 if current else None,
-                    instruction,
-                )
-                if st.session_state.get("last_proposal_action") == signature:
-                    st.info(
-                        "That request has already been sent. Inspect its result or change the instruction before another call."
-                    )
-                else:
-                    st.session_state["last_proposal_action"] = signature
-                    with st.spinner("Preparing a data model proposal…"):
-                        report = run_model_proposal(
-                            directory / "input.png",
-                            (
-                                directory / "native.json"
-                                if session.docling_sha256 is not None
-                                else None
-                            ),
-                            output,
-                            current_model=current,
-                            instruction=instruction.strip() or None,
-                            execute=True,
-                            batch_id="interactive_model_review",
-                            ledger_path=args.ledger,
-                        )
-                    st.session_state["proposal_output"] = str(output)
-                    st.session_state["last_api_report"] = report
-                    st.rerun()
-            except (ValueError, OSError, ValidationError) as error:
-                _error(error)
-    proposal_path = st.session_state.get("proposal_output")
-    if proposal_path and Path(proposal_path).parent.parent == directory:
-        proposal = Path(proposal_path)
-        if (proposal / "proposed_model.json").exists():
-            candidate = WorkingModel.model_validate_json(
-                (proposal / "proposed_model.json").read_text()
-            )
-            st.markdown("**Suggested data model revision — inspect before applying**")
-            for c in candidate.components:
-                st.write(f"{c.name}: {c.one_result_means}")
-            st.caption(
-                f"{len(candidate.contexts)} scoped data model details; {len(candidate.questions)} questions. Applying only creates a draft."
-            )
-            if st.button(
-                "Apply proposed data model revision as draft", key="apply_revision"
-            ):
-                try:
-                    if _dirty(directory) or _data_dirty(directory):
-                        raise ValueError(
-                            "Save or discard your data model or data edits before applying a revision."
-                        )
-                    apply_proposal(
-                        directory,
-                        proposal,
-                        len(session.revisions),
-                        st.session_state["reviewer"],
-                    )
-                    _reload_editor(directory)
-                    st.session_state.pop("proposal_output", None)
-                    st.session_state["clear_revision_instruction"] = instruction_key
-                    st.rerun()
-                except (ValueError, OSError, ValidationError) as error:
-                    _error(error)
-
-
 def _model(directory: Path) -> None:
     session = load_session(directory)
     st.subheader("Review the data model")
@@ -357,7 +298,13 @@ def _model(directory: Path) -> None:
         st.info(
             "The snapshot is saved. Ask the LLM to propose a data model, then inspect it before accepting."
         )
-        _proposal(directory, session)
+        render_review_feedback(
+            directory,
+            enabled=_live_allowed(),
+            ledger=args.ledger,
+            reviewer=st.session_state["reviewer"],
+            dirty=False,
+        )
         return
     case = _examples().get(st.session_state.get("active_example"))
     if case:
@@ -388,6 +335,32 @@ def _model(directory: Path) -> None:
                         raise ValueError(
                             "Save or discard your data edits before saving a different data model."
                         )
+                    feedback = load_review_state(directory).drafts.get(
+                        session.revisions[-1].sha256
+                    )
+                    feedback = feedback or Draft()
+                    feedback_prefix = f"feedback:{directory}:{session.revisions[-1].sha256}:{feedback.epoch}:"
+                    question_ids = (
+                        {q.id for q in session.revisions[-1].model.questions}
+                        | set(feedback.answers)
+                        | set(feedback.unknown)
+                    )
+                    comments = st.session_state.get(
+                        feedback_prefix + "comments", feedback.comments
+                    )
+                    if comments.strip() or any(
+                        st.session_state.get(
+                            feedback_prefix + "unknown:" + qid, qid in feedback.unknown
+                        )
+                        or st.session_state.get(
+                            feedback_prefix + "answer:" + qid,
+                            feedback.answers.get(qid, ""),
+                        ).strip()
+                        for qid in question_ids
+                    ):
+                        raise ValueError(
+                            "Clear your pending feedback before saving direct edits, or discard the direct edits and submit the feedback first."
+                        )
                     save_draft(
                         directory,
                         checked,
@@ -411,7 +384,9 @@ def _model(directory: Path) -> None:
             st.warning(
                 "Advanced edits are invalid. The summary shows the saved draft until they are fixed or discarded."
             )
-        render_model_summary(checked or session.revisions[-1].model)
+        render_model_summary(
+            checked or session.revisions[-1].model, show_decisions=False
+        )
     with actions:
         if dirty:
             st.warning(
@@ -425,8 +400,13 @@ def _model(directory: Path) -> None:
             st.caption(
                 f"Draft revision {len(session.revisions)} is not accepted yet. Unknown information can stay unknown."
             )
-        with st.expander("Ask the LLM to revise the data model"):
-            _proposal(directory, session)
+        pending = render_review_feedback(
+            directory,
+            enabled=_live_allowed(),
+            ledger=args.ledger,
+            reviewer=st.session_state["reviewer"],
+            dirty=dirty or checked is None or bool(errors) or _data_dirty(directory),
+        )
         st.caption(
             "Accepting the data model defines what to extract. You review the values in Data next."
         )
@@ -434,9 +414,13 @@ def _model(directory: Path) -> None:
             "Accept data model",
             key="accept_model",
             type="primary",
-            disabled=dirty or checked is None or bool(errors),
+            disabled=dirty or checked is None or bool(errors) or pending,
         ):
             try:
+                if dirty or checked is None or errors or pending:
+                    raise ValueError(
+                        "Resolve unsaved edits and review feedback before accepting the data model."
+                    )
                 accept_model(
                     directory, len(session.revisions), st.session_state["reviewer"]
                 )
@@ -867,8 +851,10 @@ with st.sidebar:
         )
     if last_report.get("status") in {"failed", "stale"}:
         st.warning(
-            "Last LLM action: " + last_report.get("error", last_report["status"])
+            "The last LLM request did not produce a usable result. Your saved work is retained."
         )
+        with st.expander("Request details"):
+            st.write(last_report.get("error", last_report["status"]))
     st.caption("Saved work stays in this local workspace.")
 stage = (
     st.segmented_control(

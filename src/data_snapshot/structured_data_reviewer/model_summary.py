@@ -80,13 +80,15 @@ def _evidence(items: list[ModelEvidence]) -> None:
         st.caption(f"{origins[item.basis]} · {item.location}")
 
 
-def render_model_summary(model: WorkingModel) -> None:
+def render_model_summary(model: WorkingModel, *, show_decisions: bool = True) -> None:
     """Show all proposed meanings, scopes and open decisions without API calls.
 
     Parameters
     ----------
     model : WorkingModel
         Validated current draft. Rendering never edits or accepts the draft.
+    show_decisions : bool, optional
+        Include read-only decisions; false when the Q&A controller renders them.
     """
     st.subheader("What will be extracted")
     st.caption("Compare these proposed meanings and their scope with the image.")
@@ -100,9 +102,13 @@ def render_model_summary(model: WorkingModel) -> None:
                     f"**{field.name}:** {labels or 'Source text; categories are not fixed.'}"
                 )
                 st.caption(field.meaning)
+                if field.source_label and field.source_label != field.name:
+                    st.caption("Source heading: " + field.source_label)
             for result in component.results:
                 kind = "Number" if result.value_type == "number" else "Text / category"
                 st.markdown(f"**{result.name}** ({kind}) — {result.meaning}")
+                if result.source_label and result.source_label != result.name:
+                    st.caption("Source heading: " + result.source_label)
             if component.extraction_policy == "printed_only":
                 st.info(
                     "Printed values only. Unlabelled bars or points will stay missing."
@@ -167,6 +173,8 @@ def render_model_summary(model: WorkingModel) -> None:
             with st.expander("Answer evidence"):
                 _evidence(question.evidence)
 
+    if not show_decisions:
+        return
     st.subheader("Review decisions")
     questions = [q for q in model.questions if q.resolution == "unresolved"]
     contexts = [

@@ -295,9 +295,14 @@ def apply_proposal(
         model = WorkingModel.model_validate_json(
             (proposal_dir / "proposed_model.json").read_text()
         )
-        raw = WorkingModel.model_validate_json(
-            (proposal_dir / "raw_output.txt").read_text()
-        )
+        if report.get("task") == "review_round":
+            from .review_round import load_review_response
+
+            raw = load_review_response(proposal_dir).data_model
+        else:
+            raw = WorkingModel.model_validate_json(
+                (proposal_dir / "raw_output.txt").read_text()
+            )
         if model_digest(model) != model_digest(raw):
             raise ValueError(
                 "Proposal differs from raw output; save direct edits separately"

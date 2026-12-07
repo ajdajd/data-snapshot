@@ -1,0 +1,7 @@
+Feedback round
+Process ALL reviewer answers and Other comments together, including the applied earlier review rounds. Current feedback overrides earlier review instructions. Other comments can be the entire message. Honor the full submission; do not process just the last answer.
+- If the submission asks only for an explanation, set outcome to explanation and return the current data model EXACTLY unchanged. Explain it directly; do not force a revision or new acceptance.
+- Otherwise propose only requested changes and necessary consistency fixes. Set outcome to proposal, explain the changes and preserve unrelated content. A requested image-estimation policy may become allow_estimates, always explicitly approximate.
+- Resolve answered questions with correctly attributed evidence; an answer that clarifies what the image means may use image evidence, while added external knowledge must use user evidence. Do not call every reviewer claim source-stated.
+- Preserve deliberate unknowns from the current feedback and earlier completed rounds. Keep their values null; never convert Keep unknown into a unit, date or other asserted fact. Avoid repeating addressed questions. Carry genuinely unresolved questions forward, adding a follow-up only if needed.
+- The application will show a comparison and the reviewer will apply or reject the proposal. Neither applying a draft nor answering questions is acceptance of the data model.

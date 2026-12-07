@@ -21,6 +21,11 @@ records decisions, candidate DSDs, hardware checks and live findings.
 
 ## Interactive reviewer
 
+For the current `new-ux` worktree, use the isolated
+[launch command and example sessions](../../../docs/data_extraction/new_ux_plan.md).
+It selects this checkout's code, existing credentials/dependencies, a separate
+workspace and the canonical spending journal.
+
 ```bash
 cd /home/ajd/data-snapshot
 uv run --no-sync streamlit run \
@@ -46,6 +51,14 @@ beside the PNG. Categories, result types, extraction policy, context scopes and
 unresolved questions are visible without opening forms. **Source wording** shows
 supporting fragments. Direct forms and their save/discard controls are under
 collapsed **Advanced editing** at the end. **Accept data model** remains explicit.
+Review Decisions provides answer boxes and **Keep unknown**. **Other comments**
+is available even without questions. **Submit feedback** compiles every answer
+and comment into one LLM call; inputs persist across navigation and resume.
+An explanation-only reply leaves the data model unchanged. Proposed revisions
+show a comparison and require **Use revised draft** or **Keep current draft**.
+Review history retains submitted text; applying a draft never accepts it. Pending
+proposals and unsent feedback block acceptance. Failures require an explicit
+retry, and saved requests recover across refresh without being submitted again.
 Use **Extract values with LLM** for live value extraction.
 Extract/load values, review and correct them beside the image, then save reviewed
 data before downloading. Saved work resumes under
@@ -100,6 +113,15 @@ hashes, source identity, official schemas, local references and decoded records
 against the bundled review record, without a model call or original workspace.
 
 ## Snapshot model proposal and acceptance
+
+The app now uses `review_round.py` with dedicated proposal/feedback prompts and
+a strict response containing `outcome`, `explanation` and `data_model`.
+`review_state.py` keeps optional question-answer drafts and round outcomes separate
+from model acceptance. See the
+[review-round findings](../../../docs/data_extraction/review_rounds_20261207.md).
+The original `model_proposal.py` CLI described below remains a model-only baseline
+and reads its original prompts. Both artifact formats can be applied as drafts;
+the accepted-model extraction and SDMX contracts are unchanged.
 
 `working_model.py` defines the editable interpretation before formal SDMX coding:
 multiple components; component-local identifying fields and original category

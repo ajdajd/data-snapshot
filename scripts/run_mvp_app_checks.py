@@ -9,6 +9,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 from data_snapshot.structured_data_extraction.data_review import load_data_review
+from data_snapshot.structured_data_extraction.llm import _DEFAULT_LEDGER
 from data_snapshot.structured_data_extraction.model_review import load_session
 from data_snapshot.structured_data_reviewer.examples import REPO
 
@@ -19,6 +20,7 @@ def main() -> None:
     parser.add_argument("root", type=Path)
     parser.add_argument("--phase", choices=["propose", "finish"], required=True)
     parser.add_argument("--sample")
+    parser.add_argument("--ledger", type=Path, default=_DEFAULT_LEDGER)
     parser.add_argument("--revision-file", type=Path)
     parser.add_argument(
         "--reextract",
@@ -35,7 +37,7 @@ def main() -> None:
     state_path = root / "journeys.json"
     state = json.loads(state_path.read_text()) if state_path.exists() else {}
     app_path = REPO / "src/data_snapshot/structured_data_reviewer/app.py"
-    sys.argv = [str(app_path)]
+    sys.argv = [str(app_path), "--ledger", str(args.ledger)]
 
     def log(sample: str, action: str, **details: object) -> None:
         row = {"sample": sample, "action": action, **details}
@@ -104,7 +106,7 @@ def main() -> None:
             if revision_file.exists() and not entry.get("revision_applied"):
                 instruction = revision_file.read_text()
                 app.checkbox(key="enable_live").check().run()
-                app.text_area(key="assistant_instruction:" + str(directory)).set_value(
+                next(w for w in app.text_area if w.label == "Other comments").set_value(
                     instruction
                 ).run()
                 app.button(key="request_proposal").click().run()
@@ -114,11 +116,12 @@ def main() -> None:
                     "revision_returned",
                     spending=app.session_state["last_api_report"].get("spending"),
                 )
-                app.button(key="apply_revision").click().run()
-                check(app)
+                if any(w.key == "apply_revision" for w in app.button):
+                    app.button(key="apply_revision").click().run()
+                    check(app)
                 entry["revision_applied"] = True
                 state_path.write_text(json.dumps(state, indent=2) + "\n")
-                if app.text_area(key="assistant_instruction:" + str(directory)).value:
+                if next(w for w in app.text_area if w.label == "Other comments").value:
                     raise AssertionError(
                         "Applied revision did not clear its instruction"
                     )

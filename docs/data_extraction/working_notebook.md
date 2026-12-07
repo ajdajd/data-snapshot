@@ -6,6 +6,17 @@ is motivation for preserving evidence, not a required output of this prototype.
 
 ## Current plan
 
+**Batched review rounds — 2026-12-07:** the Data Model page now uses dedicated
+proposal/feedback prompts and a response containing an explanation plus a typed
+data model. Review Decisions has answer boxes and Keep unknown; Other comments
+stays available with zero questions. Submit feedback compiles everything into
+one call. Updated proposals are inspected and applied as drafts, while pure
+explanations cannot alter the model. Draft feedback and pending rounds survive
+refresh; no automatic retry or acceptance is performed. See the
+[review-round report](review_rounds_20261207.md) and
+[launch instructions](new_ux_plan.md) for original/revised Income and Trade cases.
+188 focused offline tests passed; browser visual review remains pending.
+
 **MVP completed — 2026-11-26:** the app now supports PNG upload, optional Docling,
 data model proposal/revision/acceptance, value extraction, correction drafts,
 resume, explicit data approval and an SDMX-JSON bundle download. All six core
@@ -25,8 +36,8 @@ conversational corrections, visible revision comparison and advanced editing
 at the end. The first slice is implemented: a readable summary and visible review
 decisions, source wording, result-specific scopes and collapsed Advanced editing.
 Saved original Income and Trade proposals are copied into separate unaccepted UX
-sessions for the walkthrough. The next slice is conversational correction and
-revision comparison; question-answer inputs are not implemented yet. The app's
+sessions for the walkthrough. At that point conversational correction and
+revision comparison were deferred; review rounds above now add them. The app's
 new --ledger option shares the canonical journal across all paid actions and the
 budget display. No API calls were made; runtime and checks are documented in the
 linked plan. Browser visual review remains pending.
@@ -118,8 +129,11 @@ use. Shared-DSD consolidation/design and the proposed 202-image coverage study a
 parked; they are not prerequisites for this MVP. The seven-batch DSD strategy was
 not activated. Detailed closeout, archive paths and costs are recorded below.
 
-Current recorded workstream spending: **$2.08377520 / $5**; remaining
-**$2.91622480**, with no outstanding reservations. The final MVP verification
+Current recorded workstream spending: **$2.10884494 / $5**; remaining
+**$2.89115506**, with no outstanding reservations. Review-round checks added
+**$0.02506974** across seven calls, including two invalid Trade responses and
+their explicit retries; running totals are recorded in the report/artifacts.
+The earlier final MVP verification
 used 16 calls costing **$0.04745831**, including the failed regression proposal
 and duration retest. Per-call running totals and separate proposal/extraction
 batch totals are saved with the acceptance artifacts. The original dropped request

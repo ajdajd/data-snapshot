@@ -1,7 +1,56 @@
 # Data Model UX plan — new-ux
 
-Date: 2026-12-07. Status: approved; slice 1 implemented.
+Date: 2026-12-07. Status: readable review and batched review rounds implemented.
 Baseline: local tag `v1`, commit `66319cf`. Branch: `codex/new-ux`.
+
+## Current implementation — review rounds
+
+The app uses new initial-proposal and feedback prompts with a strict response
+envelope containing an explanation, outcome and data model. Review Decisions now
+shows answer boxes and Keep unknown choices; Other comments remains visible even
+when there are no questions. Submit feedback sends all inputs in one call.
+Typing, navigation and refresh do not send requests. Answers are optional.
+
+The returned explanation and compiled submission are displayed together. Updated
+questions can be inspected with the proposed model; use/reject the draft before
+continuing. Explanation-only replies must preserve the model exactly. Applying
+a proposal saves a draft; acceptance remains separate. Unsubmitted feedback blocks
+acceptance until submitted or cleared. Unknown decisions persist without inventing
+statistical facts, including when a proposed model is rejected.
+
+Draft answers, comments and request outcomes are saved atomically in an optional
+sidecar, with version checks for competing writers. Pending/successful requests
+recover across refresh without reissuing a call. Failures retain feedback and
+require an explicit new submission. Review history retains submitted text after
+the input fields clear. Other comments typed while a proposal is pending carry
+forward when that draft is applied. Original CLI and saved v1 proposals remain
+supported by the backend.
+
+See the [review-round checks and findings](review_rounds_20261207.md). **188 focused
+offline tests passed**. Live Income/Trade checks used seven calls, including two
+failed initial Trade responses, costing **$0.02506974**. Cumulative spend is
+**$2.10884494 / $5**, remaining **$2.89115506**, with no reservations.
+
+To try the questions from the beginning, use **Income — initial Q&A** or
+**Trade — initial Q&A** in Resume saved work. Revised drafts from the smoke checks
+are also available; none is accepted. Launch the current worktree with existing
+dependencies and credentials, without syncing the presentation environment:
+
+```bash
+cd /home/ajd/.codex/worktrees/new-ux/data-snapshot
+PYTHONPATH="$PWD/src" \
+UV_PROJECT_ENVIRONMENT=/home/ajd/data-snapshot/.venv \
+uv run --no-sync --env-file /home/ajd/data-snapshot/.env \
+  streamlit run src/data_snapshot/structured_data_reviewer/app.py \
+  --server.address 127.0.0.1 --server.port 8502 -- \
+  --workspace "$PWD/data/structured_data_trials/review_rounds_20261207/sessions" \
+  --ledger /home/ajd/data-snapshot/data/structured_data_trials/openrouter_spend.jsonl
+```
+
+No server was started. A browser walkthrough remains pending. Live models still
+contain reviewable issues, including an overcautious Income question and redundant
+unknown-unit context. This is working tooling, not a claim of optimal question
+selection or verified statistical meaning.
 
 ## Slice 1 — implemented
 
@@ -13,8 +62,9 @@ Source wording is available on demand. Advanced editing is collapsed at the end.
 Valid advanced edits appear immediately in the summary; invalid edits show the
 saved draft and block acceptance. Existing revision and acceptance controls remain.
 
-Question-answer inputs, conversational correction and revision comparison remain
-slice 2. No additional LLM action was introduced for the summary.
+At the end of slice 1, question-answer inputs, conversational correction and
+revision comparison were deferred. Those are now implemented above. The summary
+itself still uses no additional LLM action.
 
 Two separate sessions use the original saved Income and Trade LLM proposals,
 without accepting or correcting them. Choose either under **Resume saved work →
@@ -75,7 +125,7 @@ Keep the PNG beside the review area. In the review area, show these in order:
    or choices where useful, plus an optional correction box. Unknown information
    can stay unknown; do not require a guessed date, currency or category meaning.
 3. **Conversation for corrections.** Make plain-language revisions primary.
-   Gather question answers and free text into one explicit **Update data model**
+   Gather question answers and free text into one explicit **Submit feedback**
    action, producing one revision call. Show the submitted request and resulting
    proposal. Typing, navigation, expanding and choosing an answer make no API call.
 4. **Inspect proposed changes.** Show added, removed and changed categories,
@@ -87,8 +137,9 @@ Keep the PNG beside the review area. In the review area, show these in order:
 6. **Advanced editing**, collapsed at the end. Retain the existing direct editor,
    validation and save/discard controls for people who need precise edits.
 
-The questions and conversation support the same revision workflow. The first
-version uses the existing revision backend, not a new general-purpose chat agent.
+Questions and comments support the same review-round workflow. It uses dedicated
+prompts and response types with existing accounting, model validation, revision
+and acceptance infrastructure. It is not a general-purpose chat agent.
 Keep native Streamlit controls and accessible labels; no custom frontend or CSS
 is needed for this increment.
 

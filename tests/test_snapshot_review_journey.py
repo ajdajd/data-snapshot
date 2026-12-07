@@ -41,6 +41,7 @@ from data_snapshot.structured_data_reviewer.session_names import (
     save_session_name,
 )
 from data_snapshot.structured_data_extraction.model_proposal import run_model_proposal
+from data_snapshot.structured_data_extraction.review_round import run_review_round
 from data_snapshot.structured_data_extraction.sdmx_export import (
     export_bundle,
     validate_bundle,
@@ -486,14 +487,14 @@ def app(cases: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     from streamlit.testing.v1 import AppTest
     from data_snapshot.structured_data_extraction import (
         accepted_extraction,
-        model_proposal,
+        review_round,
     )
 
     def forbidden(*args: object, **kwargs: object) -> None:
         raise AssertionError("Unexpected paid model action")
 
     monkeypatch.setattr(accepted_extraction, "run_accepted_extraction", forbidden)
-    monkeypatch.setattr(model_proposal, "run_model_proposal", forbidden)
+    monkeypatch.setattr(review_round, "run_review_round", forbidden)
     monkeypatch.setenv("DATA_SNAPSHOT_REVIEW_WORKSPACE", str(tmp_path / "workspace"))
     monkeypatch.setattr(sys, "argv", ["app.py"])
     script = Path(examples.__file__).with_name("app.py")
@@ -715,7 +716,7 @@ def test_explicit_ledger_is_used_for_display_and_paid_action(
     """A worktree can share the cumulative journal without resetting its budget."""
     from data_snapshot.structured_data_extraction import (
         accepted_extraction,
-        model_proposal,
+        review_round,
     )
 
     ledger = tmp_path / "shared.jsonl"
@@ -728,20 +729,20 @@ def test_explicit_ledger_is_used_for_display_and_paid_action(
         calls.append(kwargs)
         return {"status": "failed", "error": "Synthetic failure"}
 
-    monkeypatch.setattr(model_proposal, "run_model_proposal", fake)
+    monkeypatch.setattr(review_round, "run_review_round", fake)
     app.run()
     assert any("Recorded spend: $2.0000" in e.value for e in app.caption)
     app.button(key="open_example").click().run()
     app.checkbox(key="enable_live").check().run()
-    next(
-        w
-        for w in app.text_area
-        if w.label == "How should the LLM revise the data model?"
-    ).set_value("Correct scope").run()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Correct scope"
+    ).run()
     app.button(key="request_proposal").click().run()
     assert not app.exception
     assert len(calls) == 1 and calls[0]["ledger_path"] == ledger
     monkeypatch.setattr(accepted_extraction, "run_accepted_extraction", fake)
+    assert app.button(key="accept_model").disabled
+    next(w for w in app.text_area if w.label == "Other comments").set_value("").run()
     app.button(key="accept_model").click().run()
     app.button(key="extract_live").click().run()
     assert not app.exception and len(calls) == 2
@@ -772,10 +773,16 @@ def test_generate_from_upload_makes_one_proposal_and_does_not_accept(
     app, cases: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_docling: bool
 ) -> None:
     """One explicit Generate action respects preprocessing choice and opens a draft."""
-    from data_snapshot.structured_data_extraction import model_proposal
+    from data_snapshot.structured_data_extraction import review_round
 
     preprocessing = []
-    client = _client(cases["financing"]["model"])
+    client = _client(
+        {
+            "outcome": "proposal",
+            "explanation": "Review this financing data model.",
+            "data_model": cases["financing"]["model"],
+        }
+    )
 
     def prepare(content: bytes, workspace: Path, chosen: bool) -> Path:
         preprocessing.append(chosen)
@@ -786,10 +793,10 @@ def test_generate_from_upload_makes_one_proposal_and_does_not_accept(
         return directory
 
     def generate(*args: object, **kwargs: object) -> dict:
-        return run_model_proposal(*args, **kwargs, client=client)
+        return run_review_round(*args, **kwargs, client=client)
 
     monkeypatch.setattr(examples, "preprocess_upload", prepare)
-    monkeypatch.setattr(model_proposal, "run_model_proposal", generate)
+    monkeypatch.setattr(review_round, "run_review_round", generate)
     content = Path(cases["financing"]["image_path"]).read_bytes()
     app.file_uploader(key="png_upload").set_value(
         ("sample.png", content, "image/png")
@@ -950,7 +957,7 @@ def test_assistant_requests_only_on_explicit_click_and_no_duplicate_rerun(
     app, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Simulate a failed paid action without an actual API request or automatic retry."""
-    from data_snapshot.structured_data_extraction import model_proposal
+    from data_snapshot.structured_data_extraction import review_round
 
     calls = []
 
@@ -958,20 +965,18 @@ def test_assistant_requests_only_on_explicit_click_and_no_duplicate_rerun(
         calls.append(kwargs)
         return {"status": "failed", "error": "Synthetic API failure"}
 
-    monkeypatch.setattr(model_proposal, "run_model_proposal", fake)
+    monkeypatch.setattr(review_round, "run_review_round", fake)
     app.button(key="open_example").click().run()
     app.checkbox(key="enable_live").check().run()
-    next(
-        w
-        for w in app.text_area
-        if w.label == "How should the LLM revise the data model?"
-    ).set_value("Scope the population note to labor income").run()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Scope the population note to labor income"
+    ).run()
     assert not calls
     app.button(key="request_proposal").click().run()
     assert len(calls) == 1 and calls[0]["execute"] is True
     app.run()
     app.button(key="request_proposal").click().run()
-    assert not app.exception and len(calls) == 1
+    assert not app.exception and len(calls) == 2
 
 
 @pytest.mark.parametrize("stale", [False, True])
@@ -979,39 +984,299 @@ def test_applying_revision_clears_instruction_without_acceptance_or_extra_call(
     app, cases: dict, monkeypatch: pytest.MonkeyPatch, stale: bool
 ) -> None:
     """Clear submitted text only after its proposed revision is applied successfully."""
-    from data_snapshot.structured_data_extraction import model_proposal
+    from data_snapshot.structured_data_extraction import review_round
 
     candidate = copy.deepcopy(cases["income"]["model"])
     candidate["title"] = "Revised income title"
-    client = _client(candidate)
+    client = _client(
+        {
+            "outcome": "proposal",
+            "explanation": "The title was revised.",
+            "data_model": candidate,
+        }
+    )
 
     def generate(*args: object, **kwargs: object) -> dict:
-        return run_model_proposal(*args, **kwargs, client=client)
+        return run_review_round(*args, **kwargs, client=client)
 
-    monkeypatch.setattr(model_proposal, "run_model_proposal", generate)
+    monkeypatch.setattr(review_round, "run_review_round", generate)
     app.button(key="open_example").click().run()
     directory = Path(app.session_state["active_session"])
-    key = "assistant_instruction:" + str(directory)
     app.checkbox(key="enable_live").check().run()
-    app.text_area(key=key).set_value("Revise the title.").run()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Revise the title."
+    ).run()
     app.button(key="request_proposal").click().run()
-    assert app.text_area(key=key).value == "Revise the title."
+    assert next(w for w in app.text_area if w.label == "Other comments").value == ""
     if stale:
         changed = load_session(directory).revisions[-1].model
         changed.title = "Another saved edit"
         save_draft(directory, changed, 1, "Reviewer", "Concurrent edit")
         app.run()
-    app.button(key="apply_revision").click().run()
     if stale:
-        assert not app.exception and app.error
-        assert app.text_area(key=key).value == "Revise the title."
+        assert app.button(key="apply_revision").disabled
+        assert not app.exception and any(
+            "older data model" in w.value for w in app.warning
+        )
+        assert next(w for w in app.text_area if w.label == "Other comments").value == ""
         assert len(client.calls) == 1
         return
+    app.button(key="apply_revision").click().run()
     assert not app.exception and not app.error
-    assert app.text_area(key=key).value == ""
+    assert next(w for w in app.text_area if w.label == "Other comments").value == ""
     assert app.button(key="request_proposal").disabled
     session = load_session(directory)
     assert len(session.revisions) == 2 and session.accepted_revision is None
     assert session.revisions[-1].model.title == "Revised income title"
     app.run()
     assert len(client.calls) == 1
+
+
+def test_batched_qa_keep_unknown_comments_only_and_refresh(
+    app, cases: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Collect multiple answers once; unknown decisions and explanations survive resume."""
+    from streamlit.testing.v1 import AppTest
+    from data_snapshot.structured_data_extraction import review_round
+    from data_snapshot.structured_data_extraction.review_state import load_review_state
+
+    question = copy.deepcopy(cases["income"]["model"]["questions"][0])
+    question.update(id="another_question", question="Should this remain unknown too?")
+    cases["income"]["model"]["questions"].append(question)
+    import streamlit as st
+
+    st.cache_data.clear()
+    app.run()
+    model = cases["income"]["model"]
+    api = _client(
+        {
+            "outcome": "explanation",
+            "explanation": "Unknown values are retained.",
+            "data_model": model,
+        }
+    )
+    monkeypatch.setattr(
+        review_round,
+        "run_review_round",
+        lambda *a, **kw: run_review_round(*a, **kw, client=api),
+    )
+    app.button(key="open_example").click().run()
+    directory = Path(app.session_state["active_session"])
+    original = (directory / "session.json").read_bytes()
+    for widget in list(app.checkbox):
+        if widget.label == "Keep unknown":
+            app.checkbox(key=widget.key).check().run()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Keep both unknown. Explain the source year."
+    ).run()
+    assert not api.calls
+    app.checkbox(key="enable_live").check().run()
+    app.button(key="request_proposal").click().run()
+    assert not app.exception and not app.error and len(api.calls) == 1
+    payload = json.loads(api.calls[0]["input"][1]["content"][0]["text"])
+    assert len(payload["reviewer_feedback"]["answers"]) == 2
+    assert all(
+        a["disposition"] == "keep_unknown"
+        for a in payload["reviewer_feedback"]["answers"]
+    )
+    assert "Explain the source year" in payload["reviewer_feedback"]["comments"]
+    assert not [w for w in app.checkbox if w.label == "Keep unknown"]
+    assert not [w for w in app.button if w.key == "apply_revision"]
+    assert (directory / "session.json").read_bytes() == original
+    app.run()
+    assert len(api.calls) == 1
+    fresh = AppTest.from_file(
+        str(Path(examples.__file__).with_name("app.py")), default_timeout=20
+    ).run()
+    fresh.selectbox(key="resume_choice").select(directory).run()
+    fresh.button(key="resume_session").click().run()
+    assert not fresh.exception and not [
+        w for w in fresh.checkbox if w.label == "Keep unknown"
+    ]
+    next(w for w in fresh.text_area if w.label == "Other comments").set_value(
+        "Explain again without changing the model."
+    ).run()
+    fresh.checkbox(key="enable_live").check().run()
+    fresh.button(key="request_proposal").click().run()
+    assert not fresh.exception and not fresh.error and len(api.calls) == 2
+    payload = json.loads(api.calls[1]["input"][1]["content"][0]["text"])
+    assert not payload["reviewer_feedback"]["answers"]
+    assert len(payload["previous_review_rounds"]) == 1
+    assert (directory / "session.json").read_bytes() == original
+    assert [t.status for t in load_review_state(directory).turns] == [
+        "explained",
+        "explained",
+    ]
+
+
+def test_feedback_draft_resume_and_comments_entered_during_pending_proposal(
+    app, cases: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Preserve unsubmitted text, preview every changed group and apply explicitly."""
+    from streamlit.testing.v1 import AppTest
+    from data_snapshot.structured_data_extraction import review_round
+
+    revised = copy.deepcopy(cases["income"]["model"])
+    revised["title"] = "Revised income"
+    api = _client(
+        {
+            "outcome": "proposal",
+            "explanation": "A revised title is proposed.",
+            "data_model": revised,
+        }
+    )
+    monkeypatch.setattr(
+        review_round,
+        "run_review_round",
+        lambda *a, **kw: run_review_round(*a, **kw, client=api),
+    )
+    app.button(key="open_example").click().run()
+    directory = Path(app.session_state["active_session"])
+    next(w for w in app.text_area if w.label == "Your answer").set_value(
+        "The image does not state this."
+    ).run()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Revise the title."
+    ).run()
+    fresh = AppTest.from_file(
+        str(Path(examples.__file__).with_name("app.py")), default_timeout=20
+    ).run()
+    fresh.selectbox(key="resume_choice").select(directory).run()
+    fresh.button(key="resume_session").click().run()
+    assert (
+        next(w for w in fresh.text_area if w.label == "Your answer").value
+        == "The image does not state this."
+    )
+    assert (
+        next(w for w in fresh.text_area if w.label == "Other comments").value
+        == "Revise the title."
+    )
+    assert not api.calls
+    fresh.checkbox(key="enable_live").check().run()
+    fresh.button(key="request_proposal").click().run()
+    assert len(api.calls) == 1 and fresh.button(key="accept_model").disabled
+    assert len(load_session(directory).revisions) == 1
+    assert any(e.value == "Snapshot title" for e in fresh.markdown)
+    next(w for w in fresh.text_area if w.label == "Other comments").set_value(
+        "A note for my next round."
+    ).run()
+    fresh.button(key="apply_revision").click().run()
+    assert not fresh.exception and not fresh.error
+    assert len(load_session(directory).revisions) == 2
+    assert load_session(directory).accepted_revision is None
+    assert (
+        next(w for w in fresh.text_area if w.label == "Other comments").value
+        == "A note for my next round."
+    )
+    assert len(api.calls) == 1
+
+
+def test_saved_finished_round_recovers_after_refresh_without_another_request(
+    app, cases: dict
+) -> None:
+    """A response saved before a UI interruption is recovered, never regenerated."""
+    from streamlit.testing.v1 import AppTest
+    from data_snapshot.structured_data_extraction.review_round import Feedback
+    from data_snapshot.structured_data_extraction.review_state import (
+        Turn,
+        load_review_state,
+        save_review_state,
+    )
+    import uuid
+
+    app.button(key="open_example").click().run()
+    directory = Path(app.session_state["active_session"])
+    model = load_session(directory).revisions[-1].model
+    feedback = Feedback(answers=[], comments="Explain this without edits.")
+    turn = Turn(
+        id=uuid.uuid4().hex,
+        base_sha256=load_session(directory).revisions[-1].sha256,
+        feedback=feedback,
+        status="submitted",
+    )
+    state = load_review_state(directory)
+    state.turns.append(turn)
+    save_review_state(directory, state)
+    api = _client(
+        {
+            "outcome": "explanation",
+            "explanation": "The model is unchanged.",
+            "data_model": model.model_dump(mode="json"),
+        }
+    )
+    report = run_review_round(
+        directory / "input.png",
+        directory / "native.json",
+        directory / "proposals" / turn.id,
+        current_model=model,
+        feedback=feedback,
+        execute=True,
+        client=api,
+    )
+    assert report["status"] == "proposed"
+    fresh = AppTest.from_file(
+        str(Path(examples.__file__).with_name("app.py")), default_timeout=20
+    ).run()
+    fresh.selectbox(key="resume_choice").select(directory).run()
+    fresh.button(key="resume_session").click().run()
+    assert not fresh.exception and not fresh.error and len(api.calls) == 1
+    assert load_review_state(directory).turns[-1].status == "explained"
+    fresh.run()
+    assert len(api.calls) == 1 and load_session(directory).accepted_revision is None
+
+
+def test_rejecting_proposal_keeps_model_and_unknown_review_decision(
+    app, cases: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep current draft rejects model edits while retaining a deliberate unknown."""
+    from data_snapshot.structured_data_extraction import review_round
+
+    candidate = copy.deepcopy(cases["income"]["model"])
+    candidate["title"] = "Unwanted title"
+    api = _client(
+        {
+            "outcome": "proposal",
+            "explanation": "A title change is proposed.",
+            "data_model": candidate,
+        }
+    )
+    monkeypatch.setattr(
+        review_round,
+        "run_review_round",
+        lambda *a, **kw: run_review_round(*a, **kw, client=api),
+    )
+    app.button(key="open_example").click().run()
+    directory = Path(app.session_state["active_session"])
+    original = (directory / "session.json").read_bytes()
+    next(w for w in app.checkbox if w.label == "Keep unknown").check().run()
+    app.checkbox(key="enable_live").check().run()
+    app.button(key="request_proposal").click().run()
+    assert not app.exception and not app.error
+    app.button(key="keep_revision").click().run()
+    assert not app.exception and not app.error
+    assert (directory / "session.json").read_bytes() == original
+    assert not [w for w in app.checkbox if w.label == "Keep unknown"]
+    assert len(api.calls) == 1
+
+
+@pytest.mark.parametrize("committed", [False, True])
+def test_direct_edits_cannot_hide_unsubmitted_feedback(app, committed: bool) -> None:
+    """Changing the model hash must not strand a pending comment on its old draft."""
+    app.button(key="open_example").click().run()
+    directory = Path(app.session_state["active_session"])
+    before = (directory / "session.json").read_bytes()
+    next(w for w in app.text_area if w.label == "Other comments").set_value(
+        "Keep this feedback."
+    )
+    if committed:
+        app.run()
+    next(w for w in app.text_input if w.label == "Snapshot title").set_value(
+        "A direct edit"
+    )
+    app.button(key="save_model").click().run()
+    assert not app.exception and app.error
+    assert (directory / "session.json").read_bytes() == before
+    assert (
+        next(w for w in app.text_area if w.label == "Other comments").value
+        == "Keep this feedback."
+    )

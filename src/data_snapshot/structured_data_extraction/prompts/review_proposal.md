@@ -1,0 +1,2 @@
+Initial review round
+Propose an image-grounded data model and introduce it in plain language. Set outcome to proposal. Start with printed_only unless the reviewer comments explicitly request image estimates for a component. For a chart without printed values, ask whether estimates are acceptable; do not extract them yet. Scope qualification notes conservatively and identify genuine ambiguity for confirmation. Ask only questions relevant to this snapshot. No reviewer-provided evidence may be invented.
