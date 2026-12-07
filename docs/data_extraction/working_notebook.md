@@ -6,6 +6,17 @@ is motivation for preserving evidence, not a required output of this prototype.
 
 ## Current plan
 
+**Changed-value highlighting — 2026-12-07:** Values now includes a read-only Change
+column beside the editable value. Amber markers show the original value (or Was
+blank) whenever the current value differs from the immutable extraction. Markers
+update on cell commit and persist across saving, approval and resume. Reverting
+to the original clears them. Streamlit cannot style editable cells, so the marker
+uses its supported read-only-column styling. The marker is display-only and is
+excluded from saved observations and SDMX exports. No API calls or new dependencies.
+57 offline review-journey checks passed, including amber-style serialization,
+reversion, missing/zero/text values and saved-session resume. Browser appearance
+remains unverified.
+
 **Values draft lifecycle — 2026-12-07:** a successful extraction now saves its
 original values as unreviewed Draft 1. Preloaded examples use the same lifecycle.
 Older extractions without review history recover that baseline from their saved

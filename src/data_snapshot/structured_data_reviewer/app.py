@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import streamlit as st
+import pandas as pd
 from jsonschema import ValidationError as SchemaValidationError
 from pydantic import ValidationError
 
@@ -530,8 +531,17 @@ def _edit_values(state: dict[str, Any], prefix: str) -> dict[str, Any]:
             category.id: f"{label} ({index})" if duplicates else label
             for index, (category, label) in enumerate(zip(field.categories, labels), 1)
         }
-    for index in indexes:
+    grid_key = prefix + ":grid:" + cid + ":" + rid
+    pending = st.session_state.get(grid_key, {}).get("edited_rows", {})
+    for position, index in enumerate(indexes):
         row = data["observations"][index]
+        original = state["generated"]["observations"][index]["value"]
+        current = pending.get(position, {}).get("Value", row["value"])
+        if isinstance(current, float) and math.isnan(current):
+            current = None
+        change = ""
+        if current != original:
+            change = "Was blank" if original is None else f"Was {original}"
         records.append(
             {
                 **{
@@ -539,6 +549,7 @@ def _edit_values(state: dict[str, Any], prefix: str) -> dict[str, Any]:
                     for field_id, value in row["dimensions"].items()
                 },
                 "Value": row["value"],
+                "Change": change,
                 "Source text": row["evidence"]["raw_text"],
                 "Method": row["evidence"]["method"],
                 "Location": row["evidence"]["location"],
@@ -563,15 +574,25 @@ def _edit_values(state: dict[str, Any], prefix: str) -> dict[str, Any]:
         if results[rid].value_type == "number"
         else st.column_config.TextColumn("Value")
     )
+    columns["Change"] = st.column_config.TextColumn(
+        "Change",
+        disabled=True,
+        help="Amber marks values that differ from the original extraction, including saved corrections.",
+    )
     if records:
+        # Streamlit supports cell styling only in read-only columns.
+        styled = pd.DataFrame(records).style.map(
+            lambda value: "background-color: #92400e; color: #fef3c7;" if value else "",
+            subset=["Change"],
+        )
         edited = st.data_editor(
-            records,
-            key=prefix + ":grid:" + cid + ":" + rid,
+            styled,
+            key=grid_key,
             column_config=columns,
             hide_index=True,
             width="stretch",
         )
-        for index, record in zip(indexes, edited):
+        for index, record in zip(indexes, edited.to_dict("records")):
             row = data["observations"][index]
             for field_id in fields:
                 reverse = {label: key for key, label in choices[field_id].items()}

@@ -71,6 +71,9 @@ Successful extractions start as saved **Draft 1**. **Save data draft** enables
 only for valid unsaved edits. **Save reviewed data** can approve an unchanged
 draft; after approval it disables until values change. Existing saved histories
 retain their revision numbers and approvals.
+An amber **Change** marker beside an edited value shows its original value and
+persists after saving. Reverting to the extracted value clears it. Markers are
+display-only; they are not included in saved observations or exports.
 Extract/load values, review and correct them beside the image, then save reviewed
 data before downloading. Saved work resumes under
 `data/structured_data_trials/reviewer_sessions/`. Model changes invalidate older

@@ -947,6 +947,7 @@ def test_grid_correction_save_and_discard(app) -> None:
     assert app.button(key="save_data").disabled
     assert not app.button(key="approve_data").disabled
     assert any(e.value == "Draft · Revision 1" for e in app.caption)
+    assert not app.dataframe[0].value["Change"].any()
     assert not any(
         "Data origin:" in e.value or "Editing a number does not prove" in e.value
         for e in app.caption
@@ -960,12 +961,16 @@ def test_grid_correction_save_and_discard(app) -> None:
     }
     app.run()
     assert not app.exception and any("Unsaved data" in w.value for w in app.warning)
+    assert app.dataframe[0].value["Change"].iloc[0] == "Was 5930.0"
+    assert "#92400e" in app.dataframe[0].proto.arrow_data.styler.styles
+    assert json.loads(app.dataframe[0].proto.columns)["Change"]["disabled"]
     assert not app.button(key="save_data").disabled
     assert not app.button(key="approve_data").disabled
     app.button(key="save_data").click().run()
     assert app.button(key="save_data").disabled
     assert not app.button(key="approve_data").disabled
     assert any(e.value == "Draft · Revision 2" for e in app.caption)
+    assert app.dataframe[0].value["Change"].iloc[0] == "Was 5930.0"
     directory = Path(app.session_state["active_session"])
     extraction = next((directory / "extractions").iterdir())
     assert load_data_review(extraction)["working"]["observations"][0]["value"] == 5931
@@ -981,6 +986,7 @@ def test_grid_correction_save_and_discard(app) -> None:
     app.run()
     app.button(key="discard_data").click().run()
     assert not app.exception and not app.warning
+    assert app.dataframe[0].value["Change"].iloc[0] == "Was 5930.0"
     app.button(key="approve_data").click().run()
     assert not app.exception and app.get("download_button")
     app.session_state["stage"] = "Data"
@@ -989,6 +995,88 @@ def test_grid_correction_save_and_discard(app) -> None:
     assert app.button(key="save_data").disabled
     assert app.button(key="approve_data").disabled
     assert any(e.value == "Reviewed · Revision 2" for e in app.caption)
+    from streamlit.testing.v1 import AppTest
+
+    fresh = AppTest.from_file(
+        str(Path(examples.__file__).with_name("app.py")), default_timeout=20
+    ).run()
+    fresh.selectbox(key="resume_choice").select(directory).run()
+    fresh.button(key="resume_session").click().run()
+    fresh.session_state["stage"] = "Data"
+    fresh.run()
+    assert not fresh.exception
+    assert fresh.dataframe[0].value["Change"].iloc[0] == "Was 5930.0"
+    assert "#92400e" in fresh.dataframe[0].proto.arrow_data.styler.styles
+    assert all(
+        "Change" not in row
+        for row in load_data_review(extraction)["working"]["observations"]
+    )
+
+
+@pytest.mark.parametrize(
+    "original,changed,marker",
+    [(None, 0, "Was blank"), (0, None, "Was 0.0"), ("Sí", "No", "Was Sí")],
+)
+def test_value_highlights_handle_zero_missing_text_and_reverting(
+    app, cases: dict, original, changed, marker: str
+) -> None:
+    """Mark actual value changes immediately and clear the marker when reverted."""
+    import streamlit as st
+
+    case = cases["financing"]
+    if isinstance(original, str):
+        case["model"]["components"][0]["results"][0]["value_type"] = "text"
+        for row in case["data"]["observations"]:
+            row["value"] = original
+            row["bounds"] = None
+    row = case["data"]["observations"][0]
+    row["value"] = original
+    row["evidence"].update(
+        method="missing" if original is None else "printed",
+        raw_text=None if original is None else str(original),
+        note="Fixture value",
+    )
+    st.cache_data.clear()
+    app.run()
+    app.selectbox(key="example_choice").select("financing").run()
+    app.button(key="open_example").click().run()
+    app.button(key="accept_model").click().run()
+    assert not app.exception
+    assert not app.dataframe[0].value["Change"].any()
+    grid = next(k for k in app.session_state.filtered_state if ":grid:" in k)
+    app.session_state[grid] = {
+        "edited_rows": {
+            0: {
+                "Value": changed,
+                "Method": "missing" if changed is None else "printed",
+                "Source text": None if changed is None else str(changed),
+                "Review note": "Review correction",
+            }
+        },
+        "added_rows": [],
+        "deleted_rows": [],
+    }
+    app.run()
+    assert not app.exception and not app.error
+    assert app.dataframe[0].value["Change"].iloc[0] == marker
+    assert "#92400e" in app.dataframe[0].proto.arrow_data.styler.styles
+    app.session_state[grid] = {
+        "edited_rows": {
+            0: {
+                "Value": original,
+                "Method": row["evidence"]["method"],
+                "Source text": row["evidence"]["raw_text"],
+                "Review note": row["evidence"]["note"],
+            }
+        },
+        "added_rows": [],
+        "deleted_rows": [],
+    }
+    app.run()
+    assert not app.exception and not app.error
+    assert not app.dataframe[0].value["Change"].any()
+    assert "#92400e" not in app.dataframe[0].proto.arrow_data.styler.styles
+    assert app.button(key="save_data").disabled
 
 
 def test_duplicate_display_labels_preserve_original_categories(app) -> None:
