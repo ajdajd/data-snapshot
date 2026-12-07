@@ -6,6 +6,61 @@ is motivation for preserving evidence, not a required output of this prototype.
 
 ## Current plan
 
+**Reviewing suggested revisions — 2026-12-07:** replaced the changed-record list
+and full-model comparison with one Changes to review table. Only changed values
+appear, with current/proposed text; nested definitions, scopes and question answers
+are included. Internal citations and source provenance stay out of this comparison.
+Other comments explains why submission is paused while a proposal awaits a decision;
+comments can still be drafted and carry forward when the revision is applied.
+Removed the one-LLM-call caption. History omits empty reviewer messages, uses
+readable request statuses and a packaged blue stick-figure avatar. No API calls,
+prompt changes or changes to saved models, acceptance or spending behavior.
+64 focused offline checks passed, covering changed-value comparisons, comment
+drafts across apply/resume, initial empty history messages, statuses and the avatar.
+Browser appearance remains unverified.
+
+**Evidence display removed — 2026-12-07:** reviewer feedback found that citations
+added confusion to the Data Model page. Evidence displays and source-status
+badges are removed; What each part means retains definitions. Units, scopes,
+relationship meanings, review questions and Other comments remain, as do plain
+Needs confirmation / Unknown notices. Citations stay in saved artifacts and
+internal validation. Advanced direct edits still require supporting clarification
+where validation needs it. No per-definition evidence mapping, prompt or schema
+changes, or API calls were introduced. This supersedes the evidence presentation
+described in the earlier entries below.
+61 focused rendering/review checks passed, including citation preservation and
+the absence of evidence displays across all eight design cases. Browser visual
+review remains pending.
+
+**Table-appropriate wording and detail layout — 2026-12-07:** removed the floating
+copy-policy badge. Extraction method is now an ordinary labeled row next to the
+values, with generic missing-value wording and no reference to bar heights.
+Explanation and image evidence separates groups/categories, values, overall
+evidence and qualifications into labeled sections and cards. How the groups
+relate gives each connection its own card with explicit endpoints, meaning,
+support and cited evidence. Quotes, locations and explanations use normal body
+text with bold labels instead of relying on faint captions or colors. Review
+data, prompts and API spending are unchanged.
+61 focused rendering/review checks passed. Browser appearance remains unverified.
+
+**Reviewer wording — 2026-12-07:** replaced technical UI labels with plain-language
+wording: Copy written numbers only; AI read this from the image; Explanation and
+image evidence; and How the groups relate. The connection count now names what
+is counted, and the expandable sections explain their purpose. Advanced editing
+uses the same policy/source wording. These are display changes only; source
+claims still require checking and no model/data revisions or API calls are made.
+61 focused summary/review checks passed; browser appearance was not rechecked.
+
+**Data Model visual hierarchy — 2026-12-07:** the latest explanation now precedes
+the extraction plan. Component/question headings, compact policy/status badges
+and a wider review pane make the primary tasks easier to scan. Definitions,
+source evidence and previous answers move into collapsed detail sections; key
+values and qualification scopes remain visible. Numbered questions lead to one
+Submit feedback action, with acceptance in its own section. Review behavior and
+the $2.10884494 cumulative spend are unchanged; this pass makes no API calls.
+See the [UX plan](new_ux_plan.md) for the layout and launch command. Verification
+is headless; browser visual review remains pending.
+
 **Batched review rounds — 2026-12-07:** the Data Model page now uses dedicated
 proposal/feedback prompts and a response containing an explanation plus a typed
 data model. Review Decisions has answer boxes and Keep unknown; Other comments

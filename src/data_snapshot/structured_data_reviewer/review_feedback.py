@@ -3,6 +3,7 @@
 import json
 import uuid
 from pathlib import Path
+from typing import Any
 
 import streamlit as st
 
@@ -26,39 +27,19 @@ from data_snapshot.structured_data_extraction.review_state import (
     save_review_state,
 )
 from data_snapshot.structured_data_extraction.working_model import (
-    WorkingModel,
     model_digest,
 )
-from .model_summary import render_model_summary, scope_label
-
-
-def _changed_names(before: WorkingModel, after: WorkingModel) -> list[str]:
-    # shortcut: compare changed groups and summaries; add field-level diffs for deeper schema review.
-    changes = []
-    if before.title != after.title:
-        changes.append("Snapshot title")
-    for family in ("components", "contexts", "relationships", "questions"):
-        old = {x.id: x for x in getattr(before, family)}
-        new = {x.id: x for x in getattr(after, family)}
-        for key in dict.fromkeys([*old, *new]):
-            if old.get(key) != new.get(key):
-                item = new.get(key) or old[key]
-                label = (
-                    getattr(item, "name", None)
-                    or getattr(item, "question", None)
-                    or item.description
-                )
-                action = (
-                    "Added"
-                    if key not in old
-                    else "Removed" if key not in new else "Updated"
-                )
-                changes.append(f"{action}: {label}")
-    return changes
+from .model_summary import model_changes, render_model_summary, scope_label
 
 
 def render_review_feedback(
-    directory: Path, *, enabled: bool, ledger: Path, reviewer: str, dirty: bool
+    directory: Path,
+    *,
+    enabled: bool,
+    ledger: Path,
+    reviewer: str,
+    dirty: bool,
+    reply_area: Any | None = None,
 ) -> bool:
     """Render/persist Q&A drafts and submit them together with Other comments.
 
@@ -74,6 +55,8 @@ def render_review_feedback(
         Local reviewer applying the proposed draft.
     dirty : bool
         Unsaved model/data edits block requests and applying proposals.
+    reply_area : Any, optional
+        Layout slot above the extraction plan for the latest explanation.
 
     Returns
     -------
@@ -129,24 +112,16 @@ def render_review_feedback(
         latest = state.turns[-1] if state.turns else None
         if latest and latest.status in {"ready", "applied", "explained"}:
             response = load_review_response(directory / "proposals" / latest.id)
-            if latest.feedback.answers or latest.feedback.comments:
-                with st.chat_message("user"):
-                    for answer in latest.feedback.answers:
-                        st.write(answer.question)
-                        st.write(
-                            "Keep unknown"
-                            if answer.disposition == "keep_unknown"
-                            else answer.answer
-                        )
-                    if latest.feedback.comments:
-                        st.write(latest.feedback.comments)
-            with st.chat_message("assistant"):
+            reply = reply_area if reply_area is not None else st.container()
+            with reply:
+                st.markdown(
+                    "#### Latest response"
+                    if latest.feedback.answers or latest.feedback.comments
+                    else "#### Proposed approach"
+                )
                 st.write(response.explanation)
         question_model = model
         if pending:
-            st.info(
-                "Inspect this proposal before submitting the next round. You can still write other comments while reviewing it."
-            )
             path = directory / "proposals" / pending.id
             stale = pending.base_sha256 != (None if base == "initial" else base)
             if pending.status == "submitted":
@@ -162,24 +137,29 @@ def render_review_feedback(
                         "This proposal was based on an older data model. Keep the current draft and submit fresh feedback."
                     )
                 if model:
-                    changes = _changed_names(model, response.data_model)
+                    st.markdown("#### Changes to review")
+                    st.write(
+                        "Choose Use revised draft or Keep current draft before submitting more feedback."
+                    )
+                    changes = model_changes(model, response.data_model)
                     if not changes:
                         st.info(
-                            "The statistical model is unchanged. Applying records your review feedback."
+                            "No changes to the displayed meanings or answers. Applying records your review feedback."
                         )
-                    for change in changes:
-                        st.write(change)
-                    with st.expander("Compare current and proposed data models"):
-                        st.markdown("**Current draft**")
-                        render_model_summary(model)
-                        st.markdown("**Proposed draft**")
-                        render_model_summary(response.data_model)
+                    else:
+                        st.table(changes)
                 else:
                     with st.expander("Proposed data model", expanded=True):
                         render_model_summary(response.data_model, show_decisions=False)
-                if st.button(
-                    "Use revised draft", key="apply_revision", disabled=dirty or stale
-                ) and not (dirty or stale):
+                with st.container(horizontal=True):
+                    apply_clicked = st.button(
+                        "Use revised draft",
+                        key="apply_revision",
+                        type="primary",
+                        disabled=dirty or stale,
+                    )
+                    keep_clicked = st.button("Keep current draft", key="keep_revision")
+                if apply_clicked and not (dirty or stale):
                     apply_proposal(directory, path, len(session.revisions), reviewer)
                     pending.status = "applied"
                     # Other comments entered while inspecting a proposal travel with the draft.
@@ -190,17 +170,10 @@ def render_review_feedback(
                     )
                     save()
                     st.rerun()
-            if (
-                st.button(
-                    "Keep current draft",
-                    key="keep_revision",
-                    disabled=pending.status == "submitted",
-                )
-                and pending.status != "submitted"
-            ):
-                pending.status = "kept"
-                save()
-                st.rerun()
+                if keep_clicked:
+                    pending.status = "kept"
+                    save()
+                    st.rerun()
         if latest and latest.status == "failed":
             st.warning(
                 "The previous request failed. Your feedback is retained. Submit feedback again to make one new paid attempt."
@@ -231,42 +204,56 @@ def render_review_feedback(
         prefix = f"feedback:{directory}:{base}:{draft.epoch}"
         answers, unknown = {}, []
         if not questions:
-            st.write(
-                "No unanswered questions in this round. You can still add other comments."
+            st.caption("No open questions. You can still add other comments.")
+        if questions:
+            st.caption(
+                f"{len(questions)} open question{'s' if len(questions) != 1 else ''} · Submit your answers together below."
             )
-        for q in questions:
+        for index, q in enumerate(questions, 1):
             with st.container(border=True):
-                st.markdown(f"**{q.question}**")
-                for scope in q.applies_to:
-                    st.caption("Applies to: " + scope_label(question_model, scope))
+                st.markdown(f"#### Question {index}")
+                st.write(q.question)
+                with st.expander("Which data this applies to"):
+                    for scope in q.applies_to:
+                        st.caption(scope_label(question_model, scope))
                 keep_key, answer_key = (
                     prefix + ":unknown:" + q.id,
                     prefix + ":answer:" + q.id,
                 )
                 st.session_state.setdefault(keep_key, q.id in draft.unknown)
                 st.session_state.setdefault(answer_key, draft.answers.get(q.id, ""))
+                answer_area = st.container()
                 keep = st.checkbox(
                     "Keep unknown",
                     key=keep_key,
                     disabled=bool(pending),
                     persist_state="session",
                 )
-                answer = st.text_area(
-                    "Your answer",
-                    key=answer_key,
-                    disabled=keep or bool(pending),
-                    persist_state="session",
-                )
+                with answer_area:
+                    answer = st.text_area(
+                        "Your answer",
+                        key=answer_key,
+                        disabled=keep or bool(pending),
+                        persist_state="session",
+                    )
                 if keep:
                     unknown.append(q.id)
                 if answer:
                     answers[q.id] = answer
         comment_key = prefix + ":comments"
         st.session_state.setdefault(comment_key, draft.comments)
+        st.markdown("#### Other comments")
+        if pending:
+            st.warning(
+                "Your feedback is still being processed. You can write comments, but cannot submit them until it finishes."
+                if pending.status == "submitted"
+                else "A suggested revision is awaiting your decision. Choose Use revised draft or Keep current draft before submitting more feedback. You can still write comments here."
+            )
         comments = st.text_area(
             "Other comments",
+            label_visibility="collapsed",
             key=comment_key,
-            placeholder="Corrections, questions or anything else you want considered in this round.",
+            placeholder="Corrections, questions or anything else you want considered.",
             persist_state="session",
         )
         updated = Draft(
@@ -289,9 +276,6 @@ def render_review_feedback(
             ],
             comments=comments.strip(),
         )
-        st.caption(
-            "All answers and other comments are sent together in one LLM call. Unknown details can stay unknown."
-        )
         can_submit = (
             enabled
             and not dirty
@@ -302,6 +286,7 @@ def render_review_feedback(
             st.button(
                 "Submit feedback" if model else "Generate data model",
                 key="request_proposal",
+                type="primary" if can_submit else "secondary",
                 disabled=not can_submit,
             )
             and can_submit
@@ -347,17 +332,30 @@ def render_review_feedback(
         if state.turns:
             with st.expander("Review history"):
                 for turn in state.turns:
-                    with st.chat_message("user"):
-                        for answer in turn.feedback.answers:
-                            st.write(answer.question)
-                            st.write(
-                                "Keep unknown"
-                                if answer.disposition == "keep_unknown"
-                                else answer.answer
-                            )
-                        if turn.feedback.comments:
-                            st.write(turn.feedback.comments)
-                    st.caption("Round: " + turn.status)
+                    if turn.feedback.answers or turn.feedback.comments:
+                        with st.chat_message(
+                            "user",
+                            avatar=str(Path(__file__).with_name("user_avatar.svg")),
+                        ):
+                            for answer in turn.feedback.answers:
+                                st.write(answer.question)
+                                st.write(
+                                    "Keep unknown"
+                                    if answer.disposition == "keep_unknown"
+                                    else answer.answer
+                                )
+                            if turn.feedback.comments:
+                                st.write(turn.feedback.comments)
+                    st.caption(
+                        {
+                            "submitted": "Processing feedback",
+                            "ready": "Awaiting your decision",
+                            "failed": "Request failed",
+                            "applied": "Revision applied",
+                            "kept": "Current draft kept",
+                            "explained": "Explanation provided",
+                        }[turn.status]
+                    )
                     path = directory / "proposals" / turn.id
                     if (path / "review_response.json").exists():
                         with st.chat_message("assistant"):

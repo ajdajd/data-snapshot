@@ -3,6 +3,41 @@
 Date: 2026-12-07. Status: readable review and batched review rounds implemented.
 Baseline: local tag `v1`, commit `66319cf`. Branch: `codex/new-ux`.
 
+## Visual hierarchy — 2026-12-07
+
+The Data Model page now has a clear title/status, the latest explanation above
+the extraction plan, numbered question cards and a separate Accept and continue
+section. The reading panel is wider; its redundant outer border is removed.
+Component names are headings, extraction rules are labeled rows beside the values,
+and units/qualifications retain their values and row/result scope in the
+main view. What each part means, relationships, recorded answers and
+conversation history are secondary expandable sections. Other comments remains
+visible; the question's scope is available under Which data this applies to.
+Reviewer feedback removed evidence displays and source-status badges from the
+Data Model page. Citations remain in saved artifacts and internal validation;
+there is no new per-definition evidence mapping. Definitions, units and scopes,
+connection meanings, and plain Needs confirmation / Unknown notices remain.
+Advanced edits still collect supporting clarification when validation requires it.
+Extraction method uses a labeled row with generic missing-value wording.
+Connections show their two endpoints separately. Ordinary body text and cards
+carry the hierarchy without relying on colors or faint metadata captions.
+
+The current reply is shown once near the top; submitted feedback stays paired
+with replies in Review history. Pending proposals have grouped apply/keep actions,
+and Submit feedback is emphasized when available. Advanced editing stays last.
+Pending revisions now show one Changes to review table with only changed values,
+their current text and proposed text. The separate summary and full-model comparison
+are removed. Other comments explains the submission pause while still allowing
+drafting. History hides empty reviewer messages, uses a blue stick-figure avatar,
+and replaces internal request statuses with readable labels.
+This is a presentation change: prompts, request batching, state keys, validation
+and acceptance rules are unchanged. No API calls or dependency changes were made.
+Tests cover heading order, collapsed detail sections and existing review actions;
+browser visual review still needs the user's walkthrough.
+67 focused checks passed. Four saved Income/Trade states reopened without changing
+their model/feedback files or the spending journal. Evidence is saved under
+`data/structured_data_trials/visual_hierarchy_20261207/`.
+
 ## Current implementation — review rounds
 
 The app uses new initial-proposal and feedback prompts with a strict response
@@ -11,7 +46,7 @@ shows answer boxes and Keep unknown choices; Other comments remains visible even
 when there are no questions. Submit feedback sends all inputs in one call.
 Typing, navigation and refresh do not send requests. Answers are optional.
 
-The returned explanation and compiled submission are displayed together. Updated
+The latest explanation is shown first; compiled submissions remain in history. Updated
 questions can be inspected with the proposed model; use/reject the draft before
 continuing. Explanation-only replies must preserve the model exactly. Applying
 a proposal saves a draft; acceptance remains separate. Unsubmitted feedback blocks

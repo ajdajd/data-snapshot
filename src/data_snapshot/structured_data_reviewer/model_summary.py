@@ -4,16 +4,13 @@ import streamlit as st
 
 from data_snapshot.structured_data_extraction.working_model import (
     Category,
-    ModelEvidence,
     ModelReference,
     ModelScope,
     WorkingModel,
 )
 
 _STATUS = {
-    "source_stated": "Source claim — check against the image",
-    "interpretation": "Interpretation — needs confirmation",
-    "user_supplied": "Provided by you",
+    "interpretation": "Needs confirmation",
     "unresolved": "Unknown — no value assumed",
     "not_applicable": "Not applicable",
 }
@@ -72,12 +69,104 @@ def _reference_label(model: WorkingModel, ref: ModelReference) -> str:
     return " / ".join(parts)
 
 
-def _evidence(items: list[ModelEvidence]) -> None:
-    origins = {"image": "Image", "docling": "Docling", "user": "Your clarification"}
-    for item in items:
-        if item.text:
-            st.text(item.text)
-        st.caption(f"{origins[item.basis]} · {item.location}")
+def model_changes(before: WorkingModel, after: WorkingModel) -> list[dict[str, str]]:
+    """Compare individual review values by stable IDs, omitting internal citations."""
+    labels = {
+        "title": "Snapshot title",
+        "components": "Parts of the image",
+        "contexts": "Units, time and qualifications",
+        "relationships": "Connections",
+        "questions": "Review questions",
+        "name": "Name",
+        "one_result_means": "What one result means",
+        "fields": "Groups",
+        "results": "Values",
+        "categories": "Categories",
+        "meaning": "Meaning",
+        "source_label": "Original label",
+        "display_label": "Display label",
+        "value_type": "Value type",
+        "extraction_policy": "Extraction method",
+        "kind": "Type",
+        "value": "Value",
+        "status": "Confirmation",
+        "applies_to": "Applies to",
+        "description": "Meaning",
+        "from_ref": "Group or result",
+        "to_ref": "Related group or result",
+        "question": "Question",
+        "answer": "Answer",
+        "resolution": "Answer status",
+    }
+    wording = {
+        "status": {
+            "source_stated": "Specified",
+            "user_supplied": "Specified",
+            **_STATUS,
+        },
+        "resolution": {
+            "unresolved": "Unresolved",
+            "source": "Answered",
+            "user": "Answered",
+        },
+        "extraction_policy": {
+            "printed_only": "Copy written numbers only",
+            "allow_estimates": "Allow approximate readings",
+        },
+        "value_type": {"number": "Number", "text": "Text / category"},
+    }
+
+    def values(model: WorkingModel) -> dict:
+        rows = {}
+
+        def walk(value, path: tuple, names: tuple) -> None:
+            if isinstance(value, dict):
+                for key, item in value.items():
+                    if key in {"id", "evidence"}:
+                        continue
+                    if key == "applies_to":
+                        item = "\n".join(
+                            scope_label(model, ModelScope.model_validate(scope))
+                            for scope in item
+                        )
+                    elif key in {"from_ref", "to_ref"}:
+                        item = _reference_label(
+                            model, ModelReference.model_validate(item)
+                        )
+                    walk(item, (*path, key), (*names, labels[key]))
+            elif isinstance(value, list):
+                for index, item in enumerate(value, 1):
+                    name = (
+                        item.get("name")
+                        or item.get("display_label")
+                        or item.get("source_label")
+                        or str(index)
+                    )
+                    walk(item, (*path, item["id"]), (*names, name))
+            else:
+                text = (
+                    "Not specified"
+                    if value is None
+                    else wording.get(path[-1], {}).get(value, str(value))
+                )
+                rows[path] = (" · ".join(names), text)
+
+        walk(model.model_dump(mode="json"), (), ())
+        return rows
+
+    old, new = values(before), values(after)
+    changes = []
+    for key in dict.fromkeys([*old, *new]):
+        if key in old and key in new and old[key][1] == new[key][1]:
+            continue
+        changes.append(
+            {
+                "Changed item": (new.get(key) or old[key])[0],
+                "Current draft": old[key][1] if key in old else "Not present",
+                "Proposed revision": new[key][1] if key in new else "Removed",
+            }
+        )
+    return changes
 
 
 def render_model_summary(model: WorkingModel, *, show_decisions: bool = True) -> None:
@@ -94,84 +183,103 @@ def render_model_summary(model: WorkingModel, *, show_decisions: bool = True) ->
     st.caption("Compare these proposed meanings and their scope with the image.")
     for component in model.components:
         with st.container(border=True):
-            st.markdown(f"**{component.name}**")
+            st.markdown(f"#### {component.name}")
             st.write(component.one_result_means)
             for field in component.fields:
                 labels = ", ".join(_label(c) for c in field.categories)
                 st.markdown(
                     f"**{field.name}:** {labels or 'Source text; categories are not fixed.'}"
                 )
-                st.caption(field.meaning)
-                if field.source_label and field.source_label != field.name:
-                    st.caption("Source heading: " + field.source_label)
-            for result in component.results:
-                kind = "Number" if result.value_type == "number" else "Text / category"
-                st.markdown(f"**{result.name}** ({kind}) — {result.meaning}")
-                if result.source_label and result.source_label != result.name:
-                    st.caption("Source heading: " + result.source_label)
+            results = ", ".join(
+                r.name + (" (text)" if r.value_type == "text" else "")
+                for r in component.results
+            )
+            st.markdown("**Values:** " + results)
             if component.extraction_policy == "printed_only":
-                st.info(
-                    "Printed values only. Unlabelled bars or points will stay missing."
+                st.markdown(
+                    "**Extraction method:** Read the values as written in the image. Missing values stay blank."
                 )
             else:
-                st.info(
-                    "Printed values and image estimates. Estimates will be marked approximate."
+                st.markdown(
+                    "**Extraction method:** Use written values and allow approximate readings from the image. Estimates will be marked approximate."
                 )
             contexts = [
                 c
                 for c in model.contexts
                 if any(s.component_id == component.id for s in c.applies_to)
             ]
+            if contexts:
+                st.markdown("**Units, time and qualifications**")
             for context in contexts:
                 value = (
                     context.value
                     if context.value is not None
-                    else (
-                        "Not applicable"
-                        if context.status == "not_applicable"
-                        else "Unknown"
-                    )
+                    else _STATUS.get(context.status, "Unknown")
                 )
                 st.markdown(f"**{context.name}:** {value}")
-                st.caption(_STATUS[context.status])
-                st.write(context.meaning)
+                if context.status == "interpretation":
+                    st.caption("Needs confirmation")
                 for scope in context.applies_to:
                     if scope.component_id == component.id:
-                        st.caption("Applies to: " + scope_label(model, scope))
-            with st.expander("Source wording"):
-                _evidence(component.evidence)
+                        label = scope_label(model, scope).removeprefix(
+                            component.name + " · "
+                        )
+                        st.caption("Applies to: " + label)
+            with st.expander("What each part means"):
+                if component.fields:
+                    st.markdown("#### Groups and categories")
+                for field in component.fields:
+                    with st.container(border=True):
+                        st.markdown(f"##### {field.name}")
+                        st.markdown("**Meaning**")
+                        st.text(field.meaning)
+                st.markdown("#### Values to extract")
+                for result in component.results:
+                    with st.container(border=True):
+                        st.markdown(f"##### {result.name}")
+                        st.markdown("**Meaning**")
+                        st.text(result.meaning)
+                        kind = (
+                            "Number"
+                            if result.value_type == "number"
+                            else "Text / category"
+                        )
+                        st.markdown("**Value type:** " + kind)
+                if contexts:
+                    st.markdown("#### Notes and qualifications")
                 for context in contexts:
-                    if context.evidence:
-                        st.markdown(f"**{context.name}**")
-                        _evidence(context.evidence)
+                    with st.container(border=True):
+                        st.markdown(f"##### {context.name}")
+                        st.markdown("**Meaning**")
+                        st.text(context.meaning)
 
     if model.relationships:
-        st.markdown("**Relationships and exclusions**")
-        for relationship in model.relationships:
-            st.write(relationship.description)
-            st.caption(_STATUS[relationship.status])
-            st.caption(
-                _reference_label(model, relationship.from_ref)
-                + " → "
-                + _reference_label(model, relationship.to_ref)
+        count = len(model.relationships)
+        with st.expander(
+            f"How the groups relate ({count} connection{'s' if count != 1 else ''})"
+        ):
+            st.write(
+                "Check which groups or results are connected, and what each connection means."
             )
-        with st.expander("Relationship evidence"):
-            for relationship in model.relationships:
-                st.write(relationship.description)
-                _evidence(relationship.evidence)
-    for question in model.questions:
-        if question.resolution != "unresolved":
-            st.markdown(f"**{question.question}**")
-            st.write(question.answer)
-            st.caption(
-                "Provided by you"
-                if question.resolution == "user"
-                else "Source claim — check against the image"
-            )
-            for scope in question.applies_to:
-                st.caption("Applies to: " + scope_label(model, scope))
-            with st.expander("Answer evidence"):
-                _evidence(question.evidence)
+            for index, relationship in enumerate(model.relationships, 1):
+                with st.container(border=True):
+                    st.markdown(f"#### Connection {index}")
+                    st.markdown("**Group or result**")
+                    st.text(_reference_label(model, relationship.from_ref))
+                    st.markdown("**Related group or result**")
+                    st.text(_reference_label(model, relationship.to_ref))
+                    st.markdown("**What this connection means**")
+                    st.text(relationship.description)
+                    if relationship.status in _STATUS:
+                        st.caption(_STATUS[relationship.status])
+    answered = [q for q in model.questions if q.resolution != "unresolved"]
+    if answered:
+        with st.expander(f"Recorded answers ({len(answered)})"):
+            for question in answered:
+                st.markdown(f"**{question.question}**")
+                st.write(question.answer)
+                for scope in question.applies_to:
+                    st.caption("Applies to: " + scope_label(model, scope))
 
     if not show_decisions:
         return

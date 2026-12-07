@@ -161,7 +161,7 @@ def edit_model(model: dict[str, Any], key: str) -> tuple[dict[str, Any], list[st
                     c["extraction_policy"],
                     key + ":policy:" + c["id"],
                     lambda v: (
-                        "Printed values only"
+                        "Copy written numbers only"
                         if v == "printed_only"
                         else "Also allow image estimates"
                     ),
@@ -247,7 +247,7 @@ def edit_model(model: dict[str, Any], key: str) -> tuple[dict[str, Any], list[st
             prefix = key + ":context:" + identifier
             st.write(context["meaning"])
             statuses = {
-                "source_stated": "Shown in source",
+                "source_stated": "AI read this from the image",
                 "interpretation": "Inferred from source",
                 "user_supplied": "Additional context from me",
                 "unresolved": "Unknown / unresolved",
@@ -317,11 +317,6 @@ def edit_model(model: dict[str, Any], key: str) -> tuple[dict[str, Any], list[st
                         "where": [],
                     }
                 )
-            with st.expander("Source evidence"):
-                for item in context["evidence"]:
-                    if item["text"]:
-                        st.write(item["text"])
-                    st.caption(item["location"])
     elif section == "Relationships":
         references = _references(draft["components"])
         if not draft["relationships"]:

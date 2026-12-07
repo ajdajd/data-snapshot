@@ -48,15 +48,22 @@ six-image P1 comparison; see the notebook for findings and costs.
 
 In **Data Model**, review **What will be extracted** and **Review decisions**
 beside the PNG. Categories, result types, extraction policy, context scopes and
-unresolved questions are visible without opening forms. **Source wording** shows
-supporting fragments. Direct forms and their save/discard controls are under
+unresolved questions are visible without opening forms. The latest reply appears
+above the compact extraction plan. **What each part means** contains detailed
+meanings; key context/scopes stay visible. Evidence displays and source-status
+badges are omitted; citations remain in saved artifacts and validation. Unknown
+details and assumptions requiring confirmation remain visible.
+Questions are numbered and acceptance has its own section. Direct forms and their save/discard controls are under
 collapsed **Advanced editing** at the end. **Accept data model** remains explicit.
 Review Decisions provides answer boxes and **Keep unknown**. **Other comments**
 is available even without questions. **Submit feedback** compiles every answer
 and comment into one LLM call; inputs persist across navigation and resume.
 An explanation-only reply leaves the data model unchanged. Proposed revisions
-show a comparison and require **Use revised draft** or **Keep current draft**.
-Review history retains submitted text; applying a draft never accepts it. Pending
+show only changed values in a current/proposed table and require **Use revised draft**
+or **Keep current draft**. **Other comments** explains why submission is paused while
+a proposal is pending; comments can still be drafted. Review history retains
+submitted text, omits empty reviewer messages and uses readable request statuses;
+applying a draft never accepts it. Pending
 proposals and unsent feedback block acceptance. Failures require an explicit
 retry, and saved requests recover across refresh without being submitted again.
 Use **Extract values with LLM** for live value extraction.

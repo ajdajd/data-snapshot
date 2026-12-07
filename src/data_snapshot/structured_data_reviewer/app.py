@@ -293,7 +293,7 @@ def _input(workspace: Path) -> None:
 
 def _model(directory: Path) -> None:
     session = load_session(directory)
-    st.subheader("Review the data model")
+    st.header("Review the data model")
     if not session.revisions:
         st.info(
             "The snapshot is saved. Ask the LLM to propose a data model, then inspect it before accepting."
@@ -310,6 +310,8 @@ def _model(directory: Path) -> None:
     if case:
         st.caption(case["model_origin"])
     session, working, prefix = _working(directory)
+    status = st.container()
+    reply = st.container()
     summary = st.container()
     actions = st.container()
     # Render the editor first so the summary reflects this rerun's unsaved edits.
@@ -387,26 +389,25 @@ def _model(directory: Path) -> None:
         render_model_summary(
             checked or session.revisions[-1].model, show_decisions=False
         )
-    with actions:
+    with status:
         if dirty:
             st.warning(
                 "Unsaved data model changes. Save the draft in Advanced editing, then accept the updated data model. Previous extracted data will need review again."
             )
         elif session.accepted_revision is not None:
-            st.success(
-                f"Data model revision {session.accepted_revision} accepted. You can review or extract data."
-            )
+            st.badge(f"Accepted · Revision {session.accepted_revision}", color="green")
         else:
-            st.caption(
-                f"Draft revision {len(session.revisions)} is not accepted yet. Unknown information can stay unknown."
-            )
+            st.badge(f"Draft · Revision {len(session.revisions)}", color="gray")
+    with actions:
         pending = render_review_feedback(
             directory,
             enabled=_live_allowed(),
             ledger=args.ledger,
             reviewer=st.session_state["reviewer"],
             dirty=dirty or checked is None or bool(errors) or _data_dirty(directory),
+            reply_area=reply,
         )
+        st.subheader("Accept and continue")
         st.caption(
             "Accepting the data model defines what to extract. You review the values in Data next."
         )
@@ -871,14 +872,14 @@ if stage == "Input":
     _input(args.workspace)
 elif active:
     directory = Path(active)
-    left, right = st.columns([1, 1.15], gap="large")
+    left, right = st.columns([1, 1.4] if stage == "Model" else [1, 1.15], gap="large")
     with left:
         with st.container(height=760, border=True):
             st.image(str(directory / "input.png"), width="stretch")
             used_docling = load_session(directory).docling_sha256 is not None
             st.caption("Docling preprocessing: " + ("Yes" if used_docling else "No"))
     with right:
-        with st.container(height=760, border=True):
+        with st.container(height=760, border=stage != "Model"):
             if stage == "Model":
                 _model(directory)
             elif stage == "Data":

@@ -652,23 +652,26 @@ def test_summary_precedes_collapsed_advanced_editor_and_updates_with_edits(app) 
     assert not app.expander[-1].proto.expanded
     assert "What will be extracted" in [e.value for e in app.subheader]
     assert "Review decisions" in [e.value for e in app.subheader]
+    assert "Review the data model" in [e.value for e in app.header]
+    assert "Accept and continue" in [e.value for e in app.subheader]
+    details = [e for e in app.expander if e.label == "What each part means"]
+    assert details and not any(e.proto.expanded for e in details)
+    assert any("#### Question 1" == e.value for e in app.markdown)
+    assert not any("Copy written numbers only" in e.value for e in app.markdown)
+    assert not app.info
     assert any("Remittances" in e.value for e in app.markdown)
     assert any("male workers aged [14,35]" in e.value for e in app.markdown)
     assert any("all rows · Results: Mean, Median" in e.value for e in app.caption)
-    assert any("Unknown — no value assumed" == e.value for e in app.caption)
-    assert any(
-        "Unlabelled bars or points will stay missing" in e.value for e in app.info
-    )
+    assert any("Unknown — no value assumed" in e.value for e in app.markdown)
+    assert any("Missing values stay blank" in e.value for e in app.markdown)
     directory = Path(app.session_state["active_session"])
     before = (directory / "session.json").read_bytes()
     _select_label(app, "Values to extract", "allow_estimates")
-    assert any("Estimates will be marked approximate" in e.value for e in app.info)
+    assert any("Estimates will be marked approximate" in e.value for e in app.markdown)
     assert app.button(key="accept_model").disabled
     assert (directory / "session.json").read_bytes() == before
     app.button(key="discard_model").click().run()
-    assert any(
-        "Unlabelled bars or points will stay missing" in e.value for e in app.info
-    )
+    assert any("Missing values stay blank" in e.value for e in app.markdown)
     assert not app.button(key="accept_model").disabled
 
 
@@ -704,7 +707,7 @@ def test_trade_decisions_visible_without_editor_or_model_calls(
     assert not app.exception and not app.error
     assert any("Which numbered modes" in e.value for e in app.markdown)
     assert any("restrictiveness unit/index" in e.value for e in app.markdown)
-    assert any("Interpretation — needs confirmation" == e.value for e in app.caption)
+    assert any("Needs confirmation" == e.value for e in app.caption)
     assert any("Cross border" in e.value for e in app.markdown)
     assert not app.expander[-1].proto.expanded
     assert load_session(directory).accepted_revision is None
@@ -807,6 +810,20 @@ def test_generate_from_upload_makes_one_proposal_and_does_not_accept(
     app.button(key="preprocess_upload").click().run()
     assert not app.exception and not app.error
     assert preprocessing == [use_docling] and len(client.calls) == 1
+    reading_order = [
+        getattr(e, "value", None)
+        for e in app.main
+        if e.type in {"markdown", "header", "subheader"}
+    ]
+    assert reading_order.index(
+        "Review this financing data model."
+    ) < reading_order.index("What will be extracted")
+    assert reading_order.index("What will be extracted") < reading_order.index(
+        "Review decisions"
+    )
+    assert reading_order.index("Review decisions") < reading_order.index(
+        "Accept and continue"
+    )
     directory = Path(app.session_state["active_session"])
     state = load_session(directory)
     assert len(state.revisions) == 1 and state.accepted_revision is None
@@ -1156,7 +1173,23 @@ def test_feedback_draft_resume_and_comments_entered_during_pending_proposal(
     fresh.button(key="request_proposal").click().run()
     assert len(api.calls) == 1 and fresh.button(key="accept_model").disabled
     assert len(load_session(directory).revisions) == 1
-    assert any(e.value == "Snapshot title" for e in fresh.markdown)
+    assert fresh.table[0].value.to_dict("records") == [
+        {
+            "Changed item": "Snapshot title",
+            "Current draft": cases["income"]["model"]["title"],
+            "Proposed revision": "Revised income",
+        }
+    ]
+    assert not any(
+        e.label == "Compare current and proposed data models" for e in fresh.expander
+    )
+    assert not any(e.value == "#### Proposed changes" for e in fresh.markdown)
+    assert any("awaiting your decision" in e.value for e in fresh.warning)
+    assert not any("All answers and other comments" in e.value for e in fresh.caption)
+    assert fresh.button(key="request_proposal").disabled
+    assert any("Awaiting your decision" == e.value for e in fresh.caption)
+    human = [m for m in fresh.chat_message if m.name == "user"]
+    assert len(human) == 1 and human[0].avatar != "user"
     next(w for w in fresh.text_area if w.label == "Other comments").set_value(
         "A note for my next round."
     ).run()
@@ -1169,12 +1202,15 @@ def test_feedback_draft_resume_and_comments_entered_during_pending_proposal(
         == "A note for my next round."
     )
     assert len(api.calls) == 1
+    assert not any("awaiting your decision" in e.value for e in fresh.warning)
+    assert any("Revision applied" == e.value for e in fresh.caption)
 
 
-def test_saved_finished_round_recovers_after_refresh_without_another_request(
-    app, cases: dict
+@pytest.mark.parametrize("empty_feedback", [False, True])
+def test_saved_review_history_survives_refresh_without_another_request(
+    app, cases: dict, empty_feedback: bool
 ) -> None:
-    """A response saved before a UI interruption is recovered, never regenerated."""
+    """Omit an initial empty reviewer message and recover finished feedback once."""
     from streamlit.testing.v1 import AppTest
     from data_snapshot.structured_data_extraction.review_round import Feedback
     from data_snapshot.structured_data_extraction.review_state import (
@@ -1187,19 +1223,23 @@ def test_saved_finished_round_recovers_after_refresh_without_another_request(
     app.button(key="open_example").click().run()
     directory = Path(app.session_state["active_session"])
     model = load_session(directory).revisions[-1].model
-    feedback = Feedback(answers=[], comments="Explain this without edits.")
+    feedback = Feedback(
+        answers=[], comments="" if empty_feedback else "Explain this without edits."
+    )
     turn = Turn(
         id=uuid.uuid4().hex,
-        base_sha256=load_session(directory).revisions[-1].sha256,
+        base_sha256=(
+            None if empty_feedback else load_session(directory).revisions[-1].sha256
+        ),
         feedback=feedback,
-        status="submitted",
+        status="applied" if empty_feedback else "submitted",
     )
     state = load_review_state(directory)
     state.turns.append(turn)
     save_review_state(directory, state)
     api = _client(
         {
-            "outcome": "explanation",
+            "outcome": "proposal" if empty_feedback else "explanation",
             "explanation": "The model is unchanged.",
             "data_model": model.model_dump(mode="json"),
         }
@@ -1208,7 +1248,7 @@ def test_saved_finished_round_recovers_after_refresh_without_another_request(
         directory / "input.png",
         directory / "native.json",
         directory / "proposals" / turn.id,
-        current_model=model,
+        current_model=None if empty_feedback else model,
         feedback=feedback,
         execute=True,
         client=api,
@@ -1220,7 +1260,17 @@ def test_saved_finished_round_recovers_after_refresh_without_another_request(
     fresh.selectbox(key="resume_choice").select(directory).run()
     fresh.button(key="resume_session").click().run()
     assert not fresh.exception and not fresh.error and len(api.calls) == 1
-    assert load_review_state(directory).turns[-1].status == "explained"
+    assert load_review_state(directory).turns[-1].status == (
+        "applied" if empty_feedback else "explained"
+    )
+    assert len([m for m in fresh.chat_message if m.name == "user"]) == (
+        0 if empty_feedback else 1
+    )
+    assert len([m for m in fresh.chat_message if m.name == "assistant"]) == 1
+    assert any(
+        e.value == ("Revision applied" if empty_feedback else "Explanation provided")
+        for e in fresh.caption
+    )
     fresh.run()
     assert len(api.calls) == 1 and load_session(directory).accepted_revision is None
 
