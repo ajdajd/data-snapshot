@@ -643,6 +643,130 @@ def test_income_model_scope_edit_to_reviewed_download(app) -> None:
     assert load_session(directory).accepted_revision == 2
 
 
+def test_summary_precedes_collapsed_advanced_editor_and_updates_with_edits(app) -> None:
+    """Expose all claims, scope and extraction policy before opening any editors."""
+    app.button(key="open_example").click().run()
+    assert not app.exception and not app.error
+    assert [e.label for e in app.expander][-1] == "Advanced editing"
+    assert not app.expander[-1].proto.expanded
+    assert "What will be extracted" in [e.value for e in app.subheader]
+    assert "Review decisions" in [e.value for e in app.subheader]
+    assert any("Remittances" in e.value for e in app.markdown)
+    assert any("male workers aged [14,35]" in e.value for e in app.markdown)
+    assert any("all rows · Results: Mean, Median" in e.value for e in app.caption)
+    assert any("Unknown — no value assumed" == e.value for e in app.caption)
+    assert any(
+        "Unlabelled bars or points will stay missing" in e.value for e in app.info
+    )
+    directory = Path(app.session_state["active_session"])
+    before = (directory / "session.json").read_bytes()
+    _select_label(app, "Values to extract", "allow_estimates")
+    assert any("Estimates will be marked approximate" in e.value for e in app.info)
+    assert app.button(key="accept_model").disabled
+    assert (directory / "session.json").read_bytes() == before
+    app.button(key="discard_model").click().run()
+    assert any(
+        "Unlabelled bars or points will stay missing" in e.value for e in app.info
+    )
+    assert not app.button(key="accept_model").disabled
+
+
+def test_invalid_advanced_edit_keeps_saved_summary_and_blocks_acceptance(app) -> None:
+    """An invalid transient form must not hide the meaning or enable acceptance."""
+    app.button(key="open_example").click().run()
+    next(w for w in app.text_input if w.label == "Snapshot title").set_value("").run()
+    assert not app.exception and app.error
+    assert any("summary shows the saved draft" in e.value for e in app.warning)
+    assert "What will be extracted" in [e.value for e in app.subheader]
+    assert app.button(key="accept_model").disabled
+    assert app.button(key="save_model").disabled
+    app.button(key="discard_model").click().run()
+    assert not app.exception and not app.error
+
+
+def test_trade_decisions_visible_without_editor_or_model_calls(
+    app, cases: dict, tmp_path: Path
+) -> None:
+    """A printed-only chart exposes open questions and interpretive associations."""
+    models = json.loads(
+        (Path(__file__).parent / "fixtures/working_models.json").read_text()
+    )["examples"]
+    model = WorkingModel.model_validate(
+        next(m["model"] for m in models if m["id"] == "trade")
+    )
+    directory = tmp_path / "workspace" / "trade"
+    create_session(Path(cases["income"]["image_path"]), None, directory)
+    save_draft(directory, model, 0, "Fixture", "Hand-authored trade design")
+    app.run()
+    app.selectbox(key="resume_choice").select(directory).run()
+    app.button(key="resume_session").click().run()
+    assert not app.exception and not app.error
+    assert any("Which numbered modes" in e.value for e in app.markdown)
+    assert any("restrictiveness unit/index" in e.value for e in app.markdown)
+    assert any("Interpretation — needs confirmation" == e.value for e in app.caption)
+    assert any("Cross border" in e.value for e in app.markdown)
+    assert not app.expander[-1].proto.expanded
+    assert load_session(directory).accepted_revision is None
+
+
+def test_explicit_ledger_is_used_for_display_and_paid_action(
+    app, cases: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A worktree can share the cumulative journal without resetting its budget."""
+    from data_snapshot.structured_data_extraction import (
+        accepted_extraction,
+        model_proposal,
+    )
+
+    ledger = tmp_path / "shared.jsonl"
+    for event in ("reserve", "settle"):
+        record_spending(ledger, "past", "past", "synthetic", "2", event)
+    monkeypatch.setattr(sys, "argv", ["app.py", "--ledger", str(ledger)])
+    calls = []
+
+    def fake(*args: object, **kwargs: object) -> dict:
+        calls.append(kwargs)
+        return {"status": "failed", "error": "Synthetic failure"}
+
+    monkeypatch.setattr(model_proposal, "run_model_proposal", fake)
+    app.run()
+    assert any("Recorded spend: $2.0000" in e.value for e in app.caption)
+    app.button(key="open_example").click().run()
+    app.checkbox(key="enable_live").check().run()
+    next(
+        w
+        for w in app.text_area
+        if w.label == "How should the LLM revise the data model?"
+    ).set_value("Correct scope").run()
+    app.button(key="request_proposal").click().run()
+    assert not app.exception
+    assert len(calls) == 1 and calls[0]["ledger_path"] == ledger
+    monkeypatch.setattr(accepted_extraction, "run_accepted_extraction", fake)
+    app.button(key="accept_model").click().run()
+    app.button(key="extract_live").click().run()
+    assert not app.exception and len(calls) == 2
+    image = Path(cases["income"]["image_path"])
+
+    def prepare(content: bytes, workspace: Path, chosen: bool) -> Path:
+        directory = workspace / "ledger_upload"
+        create_session(image, None, directory)
+        return directory
+
+    monkeypatch.setattr(examples, "preprocess_upload", prepare)
+    app.segmented_control(key="stage").set_value("Input").run()
+    app.file_uploader(key="png_upload").set_value(
+        ("sample.png", image.read_bytes(), "image/png")
+    ).run()
+    app.button(key="preprocess_upload").click().run()
+    assert not app.exception and len(calls) == 3
+    assert all(call["ledger_path"] == ledger for call in calls)
+    missing = tmp_path / "missing_journal.jsonl"
+    monkeypatch.setattr(sys, "argv", ["app.py", "--ledger", str(missing)])
+    app.run()
+    assert not app.exception and app.button(key="request_proposal").disabled
+    assert not missing.exists()
+
+
 @pytest.mark.parametrize("use_docling", [False, True])
 def test_generate_from_upload_makes_one_proposal_and_does_not_accept(
     app, cases: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, use_docling: bool

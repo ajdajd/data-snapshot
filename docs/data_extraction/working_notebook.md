@@ -16,7 +16,22 @@ working journey, not corpus-wide accuracy or validated human usability.
 
 See the [six-example acceptance report](MVP_acceptance_20261126.md) for artifacts,
 source checks, failures/recovery and human-facing issues. **The first post-MVP
-task is improving the Data Model page UX; that redesign has not started.**
+task is improving the Data Model page UX.**
+
+**UX step 1 — 2026-12-07:** main is preserved as local tag `v1` (`66319cf`).
+The separate `new-ux` worktree on `codex/new-ux` contains the approved
+[Data Model UX plan](new_ux_plan.md): readable summary, focused review questions,
+conversational corrections, visible revision comparison and advanced editing
+at the end. The first slice is implemented: a readable summary and visible review
+decisions, source wording, result-specific scopes and collapsed Advanced editing.
+Saved original Income and Trade proposals are copied into separate unaccepted UX
+sessions for the walkthrough. The next slice is conversational correction and
+revision comparison; question-answer inputs are not implemented yet. The app's
+new --ledger option shares the canonical journal across all paid actions and the
+budget display. No API calls were made; runtime and checks are documented in the
+linked plan. Browser visual review remains pending.
+176 focused offline tests passed, plus read-only walkthroughs of the two original
+saved proposals. Existing numerical extraction and SDMX export checks still pass.
 
 **Decision — 2026-11-26:** the deliverable is tooling plus an interactive review
 workflow for **one snapshot at a time**. Follow Approach 1: propose a

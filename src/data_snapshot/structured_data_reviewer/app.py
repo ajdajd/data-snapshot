@@ -45,6 +45,7 @@ from data_snapshot.structured_data_reviewer.examples import (
     preprocess_upload,
 )
 from data_snapshot.structured_data_reviewer.model_forms import edit_model
+from data_snapshot.structured_data_reviewer.model_summary import render_model_summary
 from data_snapshot.structured_data_reviewer.session_names import (
     session_name,
     save_session_name,
@@ -59,7 +60,7 @@ def _examples() -> dict[str, dict[str, Any]]:
 def _money() -> dict[str, Any]:
     import fcntl
 
-    with _DEFAULT_LEDGER.open() as file:
+    with args.ledger.open() as file:
         fcntl.flock(file, fcntl.LOCK_SH)
         rows = [json.loads(line) for line in file if line.strip()]
     if not rows:
@@ -168,6 +169,7 @@ def _input(workspace: Path) -> None:
                         proposal,
                         execute=True,
                         batch_id="interactive_model_review",
+                        ledger_path=args.ledger,
                     )
                     st.session_state["last_api_report"] = report
                     if report["status"] == "proposed":
@@ -306,6 +308,7 @@ def _proposal(directory: Path, session: Any) -> None:
                             instruction=instruction.strip() or None,
                             execute=True,
                             batch_id="interactive_model_review",
+                            ledger_path=args.ledger,
                         )
                     st.session_state["proposal_output"] = str(output)
                     st.session_state["last_api_report"] = report
@@ -360,92 +363,73 @@ def _model(directory: Path) -> None:
     if case:
         st.caption(case["model_origin"])
     session, working, prefix = _working(directory)
-    for component in working["components"]:
-        st.markdown(f"**{component['name']}**")
-        st.write(component["one_result_means"])
-    with st.expander("Units, time and qualifications at a glance", expanded=True):
-        for context in working["contexts"]:
-            st.write(
-                f"{context['name']}: {context['value'] or ('Unknown' if context['status']=='unresolved' else 'Not applicable')}"
-            )
-            scopes = []
-            for scope in context["applies_to"]:
-                component = next(
-                    c for c in working["components"] if c["id"] == scope["component_id"]
-                )
-                selections = []
-                for condition in scope["where"]:
-                    field = next(
-                        f
-                        for f in component["fields"]
-                        if f["id"] == condition["field_id"]
+    summary = st.container()
+    actions = st.container()
+    # Render the editor first so the summary reflects this rerun's unsaved edits.
+    with st.expander("Advanced editing", expanded=False):
+        candidate, errors = edit_model(working, prefix)
+        st.session_state["working_models"][str(directory)]["model"] = candidate
+        checked = None
+        try:
+            checked = WorkingModel.model_validate(candidate)
+        except ValidationError as error:
+            _error(error)
+        for error in errors:
+            st.error(error)
+        dirty = candidate != session.revisions[-1].model.model_dump(mode="json")
+        with st.container(horizontal=True):
+            if st.button(
+                "Save data model draft",
+                key="save_model",
+                disabled=checked is None or bool(errors),
+            ):
+                try:
+                    if _data_dirty(directory):
+                        raise ValueError(
+                            "Save or discard your data edits before saving a different data model."
+                        )
+                    save_draft(
+                        directory,
+                        checked,
+                        len(session.revisions),
+                        st.session_state["reviewer"],
+                        "Direct edits in snapshot reviewer",
                     )
-                    labels = {
-                        c["id"]: c["display_label"] or c["source_label"]
-                        for c in field["categories"]
-                    }
-                    selections.append(
-                        field["name"]
-                        + ": "
-                        + ", ".join(labels[c] for c in condition["category_ids"])
-                    )
-                scopes.append(
-                    component["name"]
-                    + " — "
-                    + ("; ".join(selections) if selections else "all rows")
-                )
-            st.caption("Applies to: " + "; ".join(scopes))
-    candidate, errors = edit_model(working, prefix)
-    st.session_state["working_models"][str(directory)]["model"] = candidate
-    checked = None
-    try:
-        checked = WorkingModel.model_validate(candidate)
-    except ValidationError as error:
-        _error(error)
-    for error in errors:
-        st.error(error)
-    dirty = candidate != session.revisions[-1].model.model_dump(mode="json")
-    if dirty:
-        st.warning(
-            "Unsaved data model changes. Save the draft, then accept the updated data model. Previous extracted data will need review again."
-        )
-    elif session.accepted_revision is not None:
-        st.success(
-            f"Data model revision {session.accepted_revision} accepted. You can review or extract data."
-        )
-    else:
-        st.caption(
-            f"Draft revision {len(session.revisions)} is not accepted yet. Unknown information can stay unknown."
-        )
-    with st.container(horizontal=True):
-        if st.button(
-            "Save data model draft",
-            key="save_model",
-            disabled=checked is None or bool(errors),
-        ):
-            try:
-                if _data_dirty(directory):
-                    raise ValueError(
-                        "Save or discard your data edits before saving a different data model."
-                    )
-                save_draft(
-                    directory,
-                    checked,
-                    len(session.revisions),
-                    st.session_state["reviewer"],
-                    "Direct edits in snapshot reviewer",
-                )
+                    _reload_editor(directory)
+                    st.rerun()
+                except (ValueError, OSError, ValidationError) as error:
+                    _error(error)
+            if st.button(
+                "Discard unsaved data model changes",
+                key="discard_model",
+                disabled=not dirty,
+            ):
                 _reload_editor(directory)
                 st.rerun()
-            except (ValueError, OSError, ValidationError) as error:
-                _error(error)
-        if st.button(
-            "Discard unsaved data model changes",
-            key="discard_model",
-            disabled=not dirty,
-        ):
-            _reload_editor(directory)
-            st.rerun()
+    with summary:
+        if checked is None:
+            st.warning(
+                "Advanced edits are invalid. The summary shows the saved draft until they are fixed or discarded."
+            )
+        render_model_summary(checked or session.revisions[-1].model)
+    with actions:
+        if dirty:
+            st.warning(
+                "Unsaved data model changes. Save the draft in Advanced editing, then accept the updated data model. Previous extracted data will need review again."
+            )
+        elif session.accepted_revision is not None:
+            st.success(
+                f"Data model revision {session.accepted_revision} accepted. You can review or extract data."
+            )
+        else:
+            st.caption(
+                f"Draft revision {len(session.revisions)} is not accepted yet. Unknown information can stay unknown."
+            )
+        with st.expander("Ask the LLM to revise the data model"):
+            _proposal(directory, session)
+        st.caption(
+            "Accepting the data model defines what to extract. You review the values in Data next."
+        )
         if st.button(
             "Accept data model",
             key="accept_model",
@@ -460,8 +444,6 @@ def _model(directory: Path) -> None:
                 st.rerun()
             except (ValueError, OSError, ValidationError) as error:
                 _error(error)
-    with st.expander("Ask the LLM to revise the data model"):
-        _proposal(directory, session)
 
 
 def _select_extraction(directory: Path) -> Path | None:
@@ -700,6 +682,7 @@ def _data(directory: Path) -> None:
                             output,
                             execute=True,
                             batch_id="interactive_value_extraction",
+                            ledger_path=args.ledger,
                         )
                     st.session_state["last_api_report"] = report
                     if report["status"] not in {"failed", "stale"}:
@@ -818,6 +801,12 @@ def _export(directory: Path) -> None:
 
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument(
+    "--ledger",
+    type=Path,
+    default=_DEFAULT_LEDGER,
+    help="Existing cumulative spending journal; use the same file across worktrees.",
+)
 parser.add_argument(
     "--workspace",
     type=Path,

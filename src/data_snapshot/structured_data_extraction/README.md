@@ -41,8 +41,12 @@ offline standard Docling if chosen, and requests a proposal. It opens as a draft
 for review, never automatic acceptance. Docling defaults off after the mixed
 six-image P1 comparison; see the notebook for findings and costs.
 
-In **Data Model**, use **Edit data model**, **Save data model draft** and
-**Accept data model**. Use **Extract values with LLM** for live value extraction.
+In **Data Model**, review **What will be extracted** and **Review decisions**
+beside the PNG. Categories, result types, extraction policy, context scopes and
+unresolved questions are visible without opening forms. **Source wording** shows
+supporting fragments. Direct forms and their save/discard controls are under
+collapsed **Advanced editing** at the end. **Accept data model** remains explicit.
+Use **Extract values with LLM** for live value extraction.
 Extract/load values, review and correct them beside the image, then save reviewed
 data before downloading. Saved work resumes under
 `data/structured_data_trials/reviewer_sessions/`. Model changes invalidate older
@@ -58,6 +62,11 @@ its native extraction output.
 The **Session name** field saves on Enter/blur. It starts from a sanitized snapshot
 title, labels the **Select session** dropdown, and supplies the ZIP download name.
 Renaming preserves the data model, source fingerprints, approvals and storage path.
+When using a second worktree, pass `--ledger /path/to/existing/openrouter_spend.jsonl`
+after Streamlit's `--` separator. The display and all paid actions use that same
+journal; a missing journal disables paid actions. See the
+[new UX plan](../../../docs/data_extraction/new_ux_plan.md) for the isolated
+Income/Trade walkthrough and launch command.
 See the [six-example MVP acceptance report](../../../docs/data_extraction/MVP_acceptance_20261126.md)
 for live runs, costs, source checks and remaining usability issues.
 
