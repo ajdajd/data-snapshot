@@ -7,14 +7,16 @@ A **data snapshot** is a table, chart, map, dashboard, or composite figure that
 communicates data within a source document. This repository covers the full
 research lifecycle rather than presenting one production application.
 
-Two forms of extraction are kept distinct:
+Three forms of extraction are kept distinct:
 
 - **Data Snapshot Extraction** locates tables and figures in documents and
   exports them as images and structured detections.
 - **Data Snapshot Metadata Extraction** reads a data snapshot image and fills
   the canonical Data Snapshot Metadata Schema.
+- **Structured data extraction** proposes a snapshot-specific data model,
+  extracts values from the image, supports human review, and exports SDMX-JSON.
 
-Source-document metadata is a third, separate concern.
+Source-document metadata is a separate concern.
 
 ## Research lifecycle
 
@@ -25,6 +27,7 @@ Source-document metadata is a third, separate concern.
 5. Validate and evolve the schema against held-out evidence.
 6. Extract schema-conformant metadata from snapshot images.
 7. Review generated metadata and save human-reviewed gold records.
+8. Extract and review structured values from snapshots and export SDMX-JSON.
 
 ## Repository areas
 
@@ -36,7 +39,7 @@ Source-document metadata is a third, separate concern.
 | Schema Discovery | Reproduce the discovery, validation, and schema-evolution research | [Schema discovery guide](notebooks/schema_discovery/README.md) |
 | Canonical Metadata Schema | Validate metadata and generate JSON Schema and field references | [Schema guide](src/data_snapshot/metadata_schema/README.md) |
 | Data Snapshot Metadata Extraction | Extract Schema v1.4 metadata from images and review gold records | [Metadata extraction guide](src/data_snapshot/metadata_extraction/README.md) |
-| Structured Data Extraction Prototype | Run Docling on PNGs and map reviewed table observations to SDMX-JSON | [Plan and findings](docs/data_extraction/working_notebook.md), [usage](src/data_snapshot/structured_data_extraction/README.md) |
+| Structured data reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Launch and workflow](docs/data_extraction/reviewer_workflow.md), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
 | Source Document Metadata | Convert and normalize parent-document metadata for dataset publication | [Source metadata guide](src/data_snapshot/metadata/README.md) |
 | Research Notebooks | Run maintained notebooks and identify historical material | [Notebook guide](notebooks/README.md) |
 | Schema Discovery Manuscript | Build and maintain the Paper 2 manuscript | [Manuscript guide](docs/schema-discovery_manuscript/README.md) |

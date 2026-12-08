@@ -1,5 +1,9 @@
 # P1: optional Docling for initial data-model proposals
 
+Historical experiment, 2026-11-26. Results and balances below belong to this run.
+The current reviewer keeps Docling optional and off by default; see the
+[reviewer guide](reviewer_workflow.md) and [current status](working_notebook.md).
+
 Protocol frozen before calls, 2026-11-26. User authorized this small experiment
 under the existing cumulative $5 workstream budget.
 

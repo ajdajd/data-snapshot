@@ -1,9 +1,15 @@
 # Data Snapshot reviewer MVP acceptance — 2026-11-26
 
+This report preserves the original six-example acceptance run and its costs.
+The updated reviewer was promoted to `main` on 2026-12-08 at `7531671`; use the
+[reviewer guide](reviewer_workflow.md) for current launch and review behavior,
+and the [working notebook](working_notebook.md) for build status.
+
 The research MVP is complete: a user can upload one PNG, optionally run Docling,
 generate and revise a data model, accept it, extract values, save corrections,
-resume the session, approve the data and download an SDMX-JSON bundle. The next
-task is improving the Data Model page UX. That redesign has not started.
+resume the session, approve the data and download an SDMX-JSON bundle. At this
+checkpoint, improving the Data model page UX was the next task; that redesign
+has since been implemented and promoted.
 
 ## What was exercised
 
@@ -88,7 +94,14 @@ Export requires current accepted data model and reviewed data; drafts, unsaved
 changes and stale results are blocked. Standalone `validate_bundle(bytes)` checks
 the downloaded package without access to the original workspace or API.
 
-## Issues to address after the MVP
+## Issues identified at initial acceptance
+
+Status at the 2026-12-08 promotion: readable data model review, batched Q&A,
+changes-only revision comparison and clearer extraction-policy wording are
+implemented. The UI now has separate Data model, Values and Export stages, an
+automatic first values draft and persistent correction markers. Guided failure
+recovery, translation and stronger whole-result-set approval indicators remain
+follow-ups. The list below records the findings at the original acceptance date.
 
 1. **Data Model review is the first priority.** Important meanings, scopes and
    unresolved choices are scattered across editors. A person must understand what
@@ -109,9 +122,8 @@ the downloaded package without access to the original workspace or API.
    while retaining original source text. Explain unknown context and partial
    results without requiring SDMX knowledge.
 
-These are recorded follow-ups, not implemented UX changes. The prompt-stage bug
-was fixed because it prevented correct value extraction. Review does not currently
-provide row creation, bounds editing, assistant-driven value correction,
+The prompt-stage bug was fixed because it prevented correct value extraction.
+Review still does not provide row creation, bounds editing, assistant-driven value correction,
 authentication or a production multiuser workflow.
 
 ## Evidence, checks and spending

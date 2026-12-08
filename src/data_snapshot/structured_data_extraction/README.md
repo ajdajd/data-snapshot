@@ -1,101 +1,25 @@
 # PNG structured data extraction prototype
 
-Independent of `metadata_extraction` and `metadata_schema`. Input is a PNG;
-native extraction is Docling JSON. A reviewed table mapping can additionally
-produce long observations, a local DSD, and SDMX-JSON 2.1.0 data. A separate
-OpenRouter entry point prepares image-first LLM extraction offline by default.
-
-**Current direction (2026-11-26):** tooling plus an interactive workflow for one
-snapshot at a time: PNG/Docling evidence -> LLM working-model proposal -> user
-acceptance -> extraction -> data review -> formal SDMX structure/code mapping and
-export. A separate Streamlit prototype now connects model review, accepted-model
-extraction, data corrections and SDMX-JSON bundle export. The fixed-DSD CLI remains
-an experimental baseline.
-SDMX concepts and codelists can guide appropriate mappings without forcing absent
-information into the snapshot. Final encoding can follow reviewed extraction;
-interpreting the statistical meaning and validating provisional records still
-happen earlier. CSV, RapidAI and PDF-workflow integration remain deferred.
-
-The central [plan and experiment notebook](../../../docs/data_extraction/working_notebook.md)
-records decisions, candidate DSDs, hardware checks and live findings.
+Research tooling for one PNG at a time, independent of metadata extraction and
+the metadata schema. The approved reviewer is on `main` as of 2026-12-08
+(commit `7531671`): optional Docling preprocessing, OpenRouter data model
+proposal/revision, explicit acceptance, value extraction/review and SDMX-JSON
+bundle export. The fixed-DSD and direct Docling mapping CLIs remain experimental
+baselines, separate from the current app workflow.
 
 ## Interactive reviewer
 
-For the current `new-ux` worktree, use the isolated
-[launch command and example sessions](../../../docs/data_extraction/new_ux_plan.md).
-It selects this checkout's code, existing credentials/dependencies, a separate
-workspace and the canonical spending journal.
+Use the [reviewer guide](../../../docs/data_extraction/reviewer_workflow.md) for
+canonical main-checkout setup/launch commands, the complete review journey,
+original demo PNGs, saved-session locations and export behavior. The `new-ux`
+worktree is no longer required to run the approved build. Local sessions and
+credentials are not moved by Git merges.
 
-```bash
-cd /home/ajd/data-snapshot
-uv run --no-sync streamlit run \
-  /home/ajd/data-snapshot/src/data_snapshot/structured_data_reviewer/app.py \
-  --server.address 127.0.0.1
-```
-
-Requires the locked `review` extra alongside `structured_data` and
-`structured_llm`. Income uses the actual saved proposal; financing and education
-start from labeled hand-authored drafts. **Saved result set** includes manually
-transcribed reference values after accepting a compatible example data model,
-alongside any saved LLM results. The default favors an LLM result for the current
-revision. Selecting example values makes no API call. Paid actions default off; enabling them
-only enables explicit proposal/revision and extraction buttons, with the existing
-shared $5 accounting guardrails. Upload a PNG, optionally select **Preprocess with
-Docling**, and click **Generate data model**. One click saves the image, runs local
-offline standard Docling if chosen, and requests a proposal. It opens as a draft
-for review, never automatic acceptance. Docling defaults off after the mixed
-six-image P1 comparison; see the notebook for findings and costs.
-
-In **Data model**, review **What will be extracted** and **Review decisions**
-beside the PNG. Categories, result types, extraction policy, context scopes and
-unresolved questions are visible without opening forms. The latest reply appears
-above the compact extraction plan. **What each part means** contains detailed
-meanings; key context/scopes stay visible. Evidence displays and source-status
-badges are omitted; citations remain in saved artifacts and validation. Unknown
-details and assumptions requiring confirmation remain visible.
-Questions are numbered and acceptance has its own section. Direct forms and their save/discard controls are under
-collapsed **Advanced editing** at the end. **Accept data model** remains explicit.
-Review Decisions provides answer boxes and **Keep unknown**. **Other comments**
-is available even without questions. **Submit feedback** compiles every answer
-and comment into one LLM call; inputs persist across navigation and resume.
-An explanation-only reply leaves the data model unchanged. Proposed revisions
-show only changed values in a current/proposed table and require **Use revised draft**
-or **Keep current draft**. **Other comments** explains why submission is paused while
-a proposal is pending; comments can still be drafted. Review history retains
-submitted text, omits empty reviewer messages and uses readable request statuses;
-applying a draft never accepts it. Pending
-proposals and unsent feedback block acceptance. Failures require an explicit
-retry, and saved requests recover across refresh without being submitted again.
-Use **Extract values with LLM** in **Values** for live value extraction.
-Successful extractions start as saved **Draft 1**. **Save data draft** enables
-only for valid unsaved edits. **Save reviewed data** can approve an unchanged
-draft; after approval it disables until values change. Existing saved histories
-retain their revision numbers and approvals.
-An amber **Change** marker beside an edited value shows its original value and
-persists after saving. Reverting to the extracted value clears it. Markers are
-display-only; they are not included in saved observations or exports.
-Extract/load values, review and correct them beside the image, then save reviewed
-data before downloading. Saved work resumes under
-`data/structured_data_trials/reviewer_sessions/`. Model changes invalidate older
-data for export; raw generated values and human corrections remain separate.
-**Download SDMX-JSON bundle** exports a ZIP with `snapshot.png`,
-`structure.sdmx.json`, `data.sdmx.json`, `reviewed.json` and `manifest.json`.
-The structure and data messages use SDMX-JSON 2.1.0 / SDMX 3.1.0. Official-schema,
-local-reference and lossless reviewed-data checks run before download. The
-manifest records SHA-256 hashes of the four payload files. Unreviewed data,
-unsaved changes and results tied to an older data model cannot be exported.
-The source pane indicates whether Docling preprocessing was used, without showing
-its native extraction output.
-The **Session name** field saves on Enter/blur. It starts from a sanitized snapshot
-title, labels the **Select session** dropdown, and supplies the ZIP download name.
-Renaming preserves the data model, source fingerprints, approvals and storage path.
-When using a second worktree, pass `--ledger /path/to/existing/openrouter_spend.jsonl`
-after Streamlit's `--` separator. The display and all paid actions use that same
-journal; a missing journal disables paid actions. See the
-[new UX plan](../../../docs/data_extraction/new_ux_plan.md) for the isolated
-Income/Trade walkthrough and launch command.
-See the [six-example MVP acceptance report](../../../docs/data_extraction/MVP_acceptance_20261126.md)
-for live runs, costs, source checks and remaining usability issues.
+The [working notebook](../../../docs/data_extraction/working_notebook.md) records
+current status, the 194-check promotion verification and remaining work. Dated
+experiments and historical launch commands are indexed there; their balances
+are not current spending totals. All live actions use the existing cumulative
+$5 journal, including when another checkout/workspace is selected.
 
 ### Snapshot-specific SDMX encoding
 
@@ -248,14 +172,15 @@ audit package. That package alone is not SDMX; `sdmx_export.py` encodes it and
 validates the actual exchange messages. Do not pass working-model JSON to the
 legacy fixed-DSD extractor.
 
-## OpenRouter workflow — offline preparation first
+## Experimental fixed-DSD OpenRouter CLI
+
+This is the earlier fixed-DSD baseline. The reviewer uses `review_round.py` and
+`accepted_extraction.py` instead; these commands remain available for reproducibility.
 
 The independent implementation follows the production repository's pattern of
 JSON settings, system/user prompt files, an OpenAI-compatible Responses client,
 and strict local validation. It imports neither metadata module and does not
-require Docling or GPU models. Its lightweight optional extra is `structured_llm`;
-the current `structured_data`/test environment already contains its dependencies.
-No environment rebuild is needed for this change.
+require Docling or GPU models. Its lightweight optional extra is `structured_llm`.
 
 Prepare a smoke test without reading `.env`, constructing a client or making
 network/API calls:
@@ -286,7 +211,8 @@ provider routing, following the
 [OpenRouter documentation](https://openrouter.ai/docs/guides/features/structured-outputs).
 The authorized income smoke test completed on 2026-11-25: all 16 values and their
 Mean/Median associations match the image, and both exchange schemas validate.
-A population-qualifier error remains on the remittance observations; see the notebook.
+A population-qualifier error remained on the remittance observations in that run;
+see the [smoke-test history](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#openrouter-budget-reference-model-and-smoke-test--2026-11-25).
 
 ### Independent open discovery
 
@@ -311,8 +237,8 @@ observations and ambiguities. Validation checks the recording schema, unique IDs
 and resolvable references. Review against the image is still needed to establish
 accuracy and completeness. Raw responses, schema/settings snapshots, request
 fingerprints, usage and billed costs are preserved. Consolidation and standards
-alignment happen later, after independent discovery. The working notebook records
-the six-image pilot and the subsequent development/validation plan.
+alignment happen later, after independent discovery. The [research history](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#open-discovery-pilot-d1--2026-11-25)
+records the six-image pilot and the subsequent development/validation plan.
 
 The discovery exercise is now **closed and saved for later use**: all 210 images
 were attempted, 209 records validated, and one structural failure is preserved.
@@ -335,8 +261,8 @@ Reuse that exact output directory to resume. Omit `--execute` for offline
 preparation/status. The runner appends `runner.log` and updates `summary.json`
 with progress, failures and cumulative spending. It skips completed and known
 billed attempts, preserves all responses, and stops on uncertain charges or
-changed frozen inputs. See `docs/data_extraction/working_notebook.md` for recovery
-behavior and the experiment record. No additional environment sync is required.
+changed frozen inputs. See the [discovery history](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#d2-dropped-call-recovery--2026-11-25)
+for recovery behavior and the experiment record. No additional environment sync is required.
 
 ### Spending guardrail
 
@@ -368,13 +294,14 @@ metadata-calibration experiments. See
 [OpenRouter usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting)
 and [provider price ceilings](https://openrouter.ai/docs/guides/routing/provider-selection).
 
-The first smoke test cost $0.00556775. The subsequent six-image Luna/Terra/Sol
+**Historical C1 accounting (2026-11-25):** the first smoke test cost $0.00556775. The subsequent six-image Luna/Terra/Sol
 comparison cost $0.91863977, bringing total spend to **$0.92420752**, leaving
 **$4.07579248**. These are billed generation charges, not historical Flex estimates.
 The comparison supports keeping Luna medium as the routine development reference:
 Luna captured 58/60 printed observations and both larger tiers 60/60; all three
 recovered the 36 chart estimates within tolerance. Interpretation differences
-remain. Full scores and examples are in the working notebook.
+remain. Full scores and examples are in the [model-comparison history](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#c1-results-and-reference-decision).
+These balances describe C1, not current spending; consult the shared journal.
 
 On a completed response it preserves `response.json`, `raw_output.txt`, and
 `observations.json`; numerical datasets additionally produce `structure.sdmx.json`
@@ -418,11 +345,10 @@ such as planned/actual and overall/financed amounts. These must be checked on th
 development images; the current generic fields are not evidence that every case
 is covered. Record an omission when a key cannot represent a distinction faithfully.
 
-DSD design will reuse Paper 2's 210 development images and 202 validation images
-from Paper 1's corpus. Develop and revise on the 210, freeze a version, then assess
-representational coverage on the 202. LLM extraction accuracy, model selection and
-cost comparison are separate experiments; validation images should not be used
-for prompt/model tuning before the final assessment.
+The earlier shared-DSD research plan proposed reusing Paper 2's 210 development
+images and 202 validation images from Paper 1's corpus. Discovery on the 210 was
+completed; consolidation and the coverage study are parked. This is not an active
+implementation requirement for the snapshot-specific reviewer.
 
 ## Environment
 
@@ -473,7 +399,8 @@ CPU BF16 to reduce RAM requirements, without quantization or compilation.
 The CPU lacks native BF16 acceleration. The first verified guarantee-chart run
 used image scale 0.5, took approximately seven minutes, and peaked at 7.90 GiB
 process RSS; all four values and category/series associations matched the image.
-See the working notebook for the result and its single-example limitations.
+See the [single-example history](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#single-snapshot-accuracy-check--2026-11-25)
+for the result and its limitations.
 The corrected GPU/CPU-offload path also matched all four bar-chart observations.
 It took 263.16 seconds versus 437.51 seconds on CPU in individual smoke tests
 (about 1.7× faster), with peak PyTorch allocation of 1.59 GiB and peak process
@@ -481,8 +408,9 @@ RSS of 9.87 GiB. CUDA context/driver memory is additional to PyTorch's figures.
 The pie example matched both percentages on CPU and GPU/offload. The Shona GPU
 run recovered 20 estimates but contains numerical errors and omits error bars.
 The regression table's 42 printed numeric cell strings match the image, but its
-statistical interpretation/mapping remains pending. See the notebook for the
-five-example review. Peak process RSS reached 10.60 GiB in the Shona offload run.
+statistical interpretation/mapping was not assessed by that Docling trial. See the
+[five-example review](../../../docs/data_extraction/archive/research_notes_20261124_20261207.md#remaining-gpu-batch-review--2026-11-25)
+for findings. Peak process RSS reached 10.60 GiB in the Shona offload run.
 
 For chart GPU execution, layout/OCR/classification stay on CPU. The chart model
 uses FP16, retains its small image-feature parameter on GPU, and streams its
@@ -524,6 +452,8 @@ into conversion status. Treat native chart output as unverified, including
 possible truncation; this path has no automatic chart-to-SDMX mapping.
 
 ## First end-to-end example
+
+This is the bounded Docling-to-fixed-DSD example, separate from the reviewer app.
 
 The income profile supplies the interpretation of the axes and expected column
 headings; it contains no expected numerical observations. It does not supply
@@ -572,7 +502,10 @@ marks, parentheses and unit-bearing numbers. Explicit empty cells and missing
 markers become null, never zero. It does not infer a DSD for an arbitrary chart
 or regression table and does not silently correct model output.
 
-## SDMX status and design decisions
+## Experimental fixed-DSD mapping
+
+This section describes the earlier Docling-to-table CLI. The current reviewer
+uses the snapshot-specific SDMX encoding described above.
 
 The local `INCOME_SUMMARY` DSD is an experimental definition at version `0.1.0`.
 It is not the WDI, UNICEF or SDG DSD. `CATEGORY` and `STATISTIC` express the
@@ -596,8 +529,7 @@ Original sources for the unmodified schemas:
 ## Checks
 
 ```bash
-uv run --no-sync python -m pytest -q tests/test_structured_data_extraction.py
-uv run --no-sync python -m pytest -q tests/test_structured_data_llm.py
+uv run --no-sync python -m pytest tests/test_snapshot*.py tests/test_structured_data*.py -q
 ```
 
 The income test values were manually transcribed from the PNG, independently of

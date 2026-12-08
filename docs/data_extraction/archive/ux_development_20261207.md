@@ -1,5 +1,10 @@
 # Data Model UX plan — new-ux
 
+> Historical record through 2026-12-07. Commands, balances, session states and
+> pending work below describe that period. For the promoted build, use the
+> [reviewer guide](../reviewer_workflow.md) and [current notebook](../working_notebook.md).
+> Links into `data/` refer to local, gitignored experiment artifacts.
+
 Date: 2026-12-07. Status: readable review and batched review rounds implemented.
 Baseline: local tag `v1`, commit `66319cf`. Branch: `codex/new-ux`.
 
@@ -66,7 +71,7 @@ the input fields clear. Other comments typed while a proposal is pending carry
 forward when that draft is applied. Original CLI and saved v1 proposals remain
 supported by the backend.
 
-See the [review-round checks and findings](review_rounds_20261207.md). **188 focused
+See the [review-round checks and findings](../review_rounds_20261207.md). **188 focused
 offline tests passed**. Live Income/Trade checks used seven calls, including two
 failed initial Trade responses, costing **$0.02506974**. Cumulative spend is
 **$2.10884494 / $5**, remaining **$2.89115506**, with no reservations.

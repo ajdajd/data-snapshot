@@ -1,7 +1,10 @@
-# Batched Data Model review rounds — 2026-12-07
+# Batched data model review rounds — 2026-12-07
 
-Implemented in `codex/new-ux`, extending the readable review page. Main/v1 code
-and presentation sessions were not changed. The cumulative journal is shared.
+This report records the development checks in `codex/new-ux`, before promotion
+to `main` on 2026-12-08 at `7531671`. At the time, main/v1 and presentation
+sessions were kept separate. Costs and session states below are historical.
+Use the [reviewer guide](reviewer_workflow.md) for current launch and usage, and
+the [working notebook](working_notebook.md) for build status.
 
 ## Interaction and implementation
 
@@ -57,14 +60,19 @@ or SDMX export was run for these trials; existing offline checks cover those pat
 Remaining quality issues: Income's notation question is arguably unnecessary for
 literal preservation, and its revision added a redundant unknown-unit context.
 The comparison exposes the extra context; it was not silently merged. Prompts and
-question selection still need user feedback and broader examples. The comparison
-currently highlights changed groups rather than providing a field-level semantic diff. Structured
-validity and a fluent explanation do not establish source or statistical accuracy.
+question selection still need user feedback and broader examples. At this
+checkpoint, the comparison highlighted changed groups rather than individual
+values. The promoted build now shows only changed values in a current/proposed
+table. Structural validity and a fluent explanation do not establish source or
+statistical accuracy.
 
-Initial Q&A copies and revised drafts are available under Resume saved work using
-the [launch command](new_ux_plan.md). The initial copies retain actual generated
-responses rather than fabricated good/bad examples. Read-only checks reopened all
+Initial Q&A copies and revised drafts were saved under Resume saved work using
+the [historical worktree setup](archive/ux_development_20261207.md). The initial
+copies retained actual generated responses rather than fabricated good/bad
+examples. Read-only checks reopened all
 four sessions without modifying models/feedback or making another API call.
+These sessions may have since been reviewed or edited. The current guide explains
+how to resume that workspace or upload the original images for a fresh walkthrough.
 
 ## Costs
 
@@ -98,7 +106,8 @@ recovery without resending, Keep unknown and reject/apply behavior, stale propos
 blocking, unsent feedback, shared budget routing and existing extraction/SDMX
 journeys. Formatting and whitespace checks passed.
 
-Tests exercised UI logic headlessly. No browser visual or human usability study
-was conducted. This remains a local review app, without production multiuser
-authentication. The next useful check is the user's walkthrough of initial Q&A
-sessions, especially question wording, comparison clarity and page length.
+Tests at this checkpoint exercised UI logic headlessly. No browser visual or
+human usability study was conducted for these recorded checks. Subsequent user
+walkthroughs and demo feedback were positive, and the promoted build passed
+194 offline checks. This remains a local review app, without production multiuser
+authentication or a broader usability study.
