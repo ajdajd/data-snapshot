@@ -4,6 +4,12 @@
   {% if revision is not none %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
   {% if version is not none %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
 {% endmacro %}
+{% macro paid_status() %}
+  <span class="muted" data-paid-status {% if not paid_error %}hidden{% endif %}><span data-paid-message>{{ paid_error }}</span> <button type="button" class="text-button" data-dialog="llm-requests" aria-haspopup="dialog" {% if paid_selected %}hidden{% endif %}>Enable in LLM requests</button></span>
+{% endmacro %}
+{% macro request_progress(label) %}
+  <span class="request-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span>{{ label }}</span>
+{% endmacro %}
 {% macro meaning(model) %}
   <h2>What will be extracted</h2>
   {% for component in model.components %}
@@ -47,6 +53,7 @@
     </form>
   {% endif %}
 {% endmacro %}
+{% set input_url = ('/?session=' ~ sid ~ ('&result=' ~ nav_result if nav_result else '')) if sid else '/' %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -58,11 +65,11 @@
 </head>
 <body>
   <header class="masthead">
-    <a class="brand" href="/">Data Snapshot</a>
+    <a class="brand" href="{{ input_url }}">Data Snapshot</a>
     <nav aria-label="Review stages"><ol>
-      <li><a href="/" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
+      <li><a href="{{ input_url }}" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
       {% for key, title in stages.items() %}<li>
-      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if key != 'model' and chosen %}?result={{ chosen }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
+      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if nav_result %}?result={{ nav_result }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
       {% else %}<span>{{ title }}</span>{% endif %}
       </li>{% endfor %}
     </ol></nav>
@@ -77,7 +84,11 @@
         <tbody>{% for snapshot, action, amount in charges %}<tr><td>{{ snapshot }}</td><td>{{ action }}</td><td class="amount">{{ amount }}</td></tr>{% endfor %}</tbody>
       </table></div>
     {% elif total != 'Unavailable' %}<p class="muted">No LLM requests yet.</p>{% endif %}
-    {% if paid_error %}<p class="muted">{{ paid_error }}</p>{% endif %}
+    <form id="paid-actions" method="post" action="/paid-actions" class="paid-actions">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      <button type="submit" role="switch" aria-label="Paid actions" aria-checked="{{ 'true' if paid_selected else 'false' }}" data-allowed="{{ 'false' if paid_error else 'true' }}" name="enabled" value="{{ 'false' if paid_selected else 'true' }}" {% if paid_blocker and not paid_selected %}disabled{% endif %}>Paid actions <span>{{ 'On' if paid_selected else 'Off' }}</span></button>
+      <span class="muted" id="paid-toggle-status" role="status">{{ paid_blocker }}</span>
+    </form>
   </dialog>
   <main class="{{ 'input-page' if stage == 'input' else 'review-page' }}">
     {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
@@ -93,13 +104,13 @@
           <div class="docling">
             <label class="inline {% if not docling %}unavailable{% endif %}"><input name="docling" type="checkbox" aria-describedby="docling-help" {% if not docling %}disabled{% elif 'docling' in posted %}checked{% endif %}>Preprocess with Docling</label>
             <button type="button" class="info" aria-label="About Docling preprocessing" aria-controls="docling-help" aria-expanded="false">?</button>
-            <div id="docling-help" class="tooltip" role="tooltip">Docling runs locally to read text and tables from the PNG. It gives the model extra evidence alongside the image. In a small test, its effect on data model quality was mixed.
+            <div id="docling-help" class="tooltip" role="tooltip">Docling reads text and tables locally to help the model. Limited tests found mixed results.
               {% if not docling %}<p><strong>Install the optional Docling dependency to enable this setting.</strong></p>{% endif %}
             </div>
           </div>
           <label>Other comments <small>Optional</small><textarea name="comments" rows="3" placeholder="Add context for the data model">{{ posted.get('comments', '') }}</textarea></label>
           <label class="reviewer-label">Reviewer name<input id="reviewer" value="Local reviewer" maxlength="120"></label>
-          <div class="row"><button class="primary" data-paid-button data-loading="Generating data model…" {% if paid_error %}disabled{% endif %}>Generate data model</button>{% if paid_error %}<span class="muted">{{ paid_error }}</span>{% endif %}</div>
+          <div class="row"><button class="primary" data-paid-ready="true" data-loading {% if paid_error %}disabled{% endif %}>Generate data model</button>{{ request_progress('Generating…') }}{{ paid_status() }}</div>
         </form>
       </section>
       <section class="panel">
@@ -120,8 +131,8 @@
       <div class="row spread identity">
         <form method="post" class="row">
           {{ fields() }}
-          {% if chosen %}<input type="hidden" name="result" value="{{ chosen }}">{% endif %}
-          <label>Session name<input name="name" value="{{ name }}" maxlength="180" required></label>
+          {% if nav_result %}<input type="hidden" name="result" value="{{ nav_result }}">{% endif %}
+          <label class="session-name">Session name<input name="name" value="{{ name }}" maxlength="180" required></label>
           <button name="action" value="rename">Save name</button>
         </form>
         <label class="reviewer-label">Reviewer name<input id="reviewer" value="Local reviewer" maxlength="120"></label>
@@ -163,9 +174,10 @@
             {% endfor %}
             <label>Other comments<textarea name="comments" rows="3">{{ draft.comments }}</textarea></label>
             <div class="row">
-              <button name="action" value="feedback" data-loading="Submitting to the LLM…" {% if paid_error or pending %}disabled{% endif %}>{{ 'Submit feedback' if model else 'Generate data model' }}</button>
+              <button name="action" value="feedback" data-paid-ready="{{ 'false' if pending else 'true' }}" data-loading {% if pending %}data-paid-pending{% endif %} {% if paid_error or pending %}disabled{% endif %}>{{ 'Submit feedback' if model else 'Generate data model' }}</button>
+              {{ request_progress('Submitting feedback…' if model else 'Generating…') }}
               {% if model %}<button name="action" value="accept" class="primary" {% if pending %}disabled{% endif %}>Accept data model</button>{% endif %}
-              <span class="muted" id="feedback-status" role="status">{% if paid_error %}{{ paid_error }}{% endif %}</span>
+              {{ paid_status() }}<span class="muted" id="feedback-status" role="status"></span>
             </div>
           </form>
           {% if state.turns %}<details><summary>Review history</summary><ol class="turns">
@@ -191,19 +203,22 @@
             </details>
           {% endif %}
         {% elif stage == 'values' %}
-          <h1>Review the extracted values</h1>
+          <div class="row spread">
+            <h1>Review the extracted values</h1>
+            {% if matches %}<span class="status">{{ 'Reviewed' if values.review.reviewed_revision else 'Draft' }} · Revision {{ values.review.revisions | length }}</span>{% endif %}
+          </div>
           {% if session.accepted_revision %}
             <form method="post" class="row">
               {{ fields(session.accepted_revision) }}<input type="hidden" name="nonce" value="{{ nonce }}">
-              <button name="action" value="extract" data-loading="Extracting values…" {% if paid_error or extracted %}disabled{% endif %}>Extract values with LLM</button>
-              {% if extracted %}<span class="muted">Values are saved for this data model.</span>{% elif paid_error %}<span class="muted">{{ paid_error }}</span>{% endif %}
+              <button name="action" value="extract" data-paid-ready="{{ 'false' if extracted else 'true' }}" data-loading {% if paid_error or extracted %}disabled{% endif %}>Extract values with LLM</button>
+              {{ request_progress('Extracting values…') }}
+              {% if extracted %}<span class="muted">Values are saved for this data model.</span>{% else %}{{ paid_status() }}{% endif %}
             </form>
           {% else %}<p><a href="/sessions/{{ sid }}/model">Accept the data model</a> before extracting values.</p>{% endif %}
           {% if last_extraction and last_extraction.status in ['failed', 'interrupted', 'prepared', 'requesting'] %}<p class="alert">The last extraction has no usable result. Its request artifacts remain saved.</p>{% endif %}
           {{ result_selector() }}
           {% if matches %}
-            <div class="row spread"><span class="status">{{ 'Reviewed' if values.review.reviewed_revision else 'Draft' }} · Revision {{ values.review.revisions | length }}</span>
-            {% if groups | length > 1 %}<label>Component and result <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label>{% endif %}</div>
+            {% if groups | length > 1 %}<div class="row"><label>Component and result <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
             <form method="post" id="values-editor" class="stack" data-draft {% if posted.get('action') in ['save-values', 'approve-values'] %}data-unsaved{% endif %} data-reviewed="{{ 'true' if values.review.reviewed_revision else 'false' }}">
               {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}"><input type="hidden" name="values_revision" value="{{ values.review.revisions | length }}">
               {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>

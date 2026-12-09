@@ -73,7 +73,7 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     fake = SimpleNamespace(responses=SimpleNamespace(create=recorded))
     ledger, workspace = tmp_path / "spend.jsonl", tmp_path / "sessions"
     workflow.initialize_ledger(ledger)
-    app = web.create_app(workspace, ledger, paid=True, client=fake)
+    app = web.create_app(workspace, ledger, client=fake)
     with TestClient(app, base_url="http://localhost") as browser:
         root = browser.get("/")
         csrf = hidden(root, "csrf")
@@ -88,6 +88,20 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             )
         assert not calls
         assert browser.post("/", data={"csrf": "invalid"}).status_code == 403
+        assert "Enable in LLM requests" in root.text
+        generate = {"csrf": csrf, "example": "income", "nonce": hidden(root, "nonce")}
+        assert browser.post("/", data=generate).status_code == 400 and not calls
+        assert (
+            browser.post(
+                "/paid-actions", data={"csrf": "invalid", "enabled": "true"}
+            ).status_code
+            == 403
+        )
+        toggle = browser.post("/paid-actions", data={"csrf": csrf, "enabled": "true"})
+        assert (
+            toggle.json() == {"selected": True, "blocker": "", "message": ""}
+            and not calls
+        )
         malformed = browser.post(
             "/",
             data={"csrf": csrf, "nonce": "a" * 32},
@@ -106,7 +120,6 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             ).status_code
             == 400
         )
-        generate = {"csrf": csrf, "example": "income", "nonce": hidden(root, "nonce")}
         proposal = browser.post("/", data=generate)
         assert proposal.status_code == 200, proposal.text
         assert "Draft · Revision 1" in proposal.text and len(calls) == 1
@@ -115,6 +128,17 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         model_url = proposal.url.path
         base = model_url.removesuffix("/model")
         directory = next(iter(workflow.sessions(workspace).values()))
+        input_url = f"/?session={base.rsplit('/', 1)[-1]}"
+        assert f'href="{input_url}"' in proposal.text
+        input_page = browser.get(input_url)
+        assert input_page.status_code == 200
+        assert "Set up your snapshot" in input_page.text
+        for stage in web.STAGES:
+            assert f'href="{base}/{stage}"' in input_page.text
+        assert (
+            f'href="{model_url}"'
+            not in browser.get("/?session=missing").text.split("</nav>")[0]
+        )
 
         def model_post(page, action, **extra):
             return browser.post(
@@ -197,6 +221,14 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         edits.update(action="approve-values", values_revision="2")
         approved = browser.post(base + "/values", data=edits)
         assert approved.url.path == base + "/export"
+        assert f'href="{input_url}&amp;result={result}"' in approved.text
+        input_page = browser.get(f"{input_url}&result={result}")
+        for stage in web.STAGES:
+            assert f'href="{base}/{stage}?result={result}"' in input_page.text
+        assert (
+            "Download SDMX-JSON bundle"
+            in browser.get(f"{base}/export?result={result}").text
+        )
         bundle = browser.post(base + "/export", data=download)
         assert bundle.headers["content-type"] == "application/zip"
         validate_bundle(bundle.content)
@@ -213,6 +245,8 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             }
         )
         assert load_review_state(directory).turns[-1].status == "applied"
+        toggle = browser.post("/paid-actions", data={"csrf": csrf, "enabled": "false"})
+        assert toggle.json()["selected"] is False
         assert len(calls) == 3
 
 
@@ -226,6 +260,11 @@ def test_ledger_pending_charge_is_not_displayed_as_zero(tmp_path):
     total, rows, blocked = workflow.request_history(journal, {})
     assert total == "$0.0000" and "unresolved" in blocked
     assert rows == [("Unknown session", "Data extraction", "Pending")]
+    app = web.create_app(tmp_path / "sessions", journal, client=object())
+    with TestClient(app, base_url="http://localhost") as browser:
+        csrf = hidden(browser.get("/"), "csrf")
+        toggle = browser.post("/paid-actions", data={"csrf": csrf, "enabled": "true"})
+        assert toggle.status_code == 409 and "unresolved" in toggle.json()["error"]
 
 
 def test_failed_generation_opens_saved_snapshot(tmp_path, monkeypatch):

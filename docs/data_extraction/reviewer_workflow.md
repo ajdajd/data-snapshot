@@ -28,12 +28,13 @@ values with LLM** each require an explicit action. To enable them, supply
 `OPENROUTER_API_KEY` in the process environment (or a local `.env` passed to `uv`):
 
 ```bash
-uv run --no-sync --env-file .env python -m data_snapshot.structured_data_reviewer.web --enable-paid
+uv run --no-sync --env-file .env python -m data_snapshot.structured_data_reviewer.web
 ```
 
-**LLM requests** shows the running total and one line per request, with costs
-displayed to four decimal places. Pending charges retain their reservations and
-block further paid actions. The web reviewer listens on loopback for local use.
+Open **LLM requests** and switch **Paid actions** on. The dialog also shows the
+running total and one line per request, with costs displayed to four decimal
+places. Pending charges retain their reservations and block further paid
+actions. The web reviewer listens on loopback for local use.
 
 To install the optional Docling preprocessing, run
 `uv sync --locked --extra review_web --extra structured_data` and follow the

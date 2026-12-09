@@ -4,6 +4,42 @@ for (const button of document.querySelectorAll("[data-dialog]")) {
   button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
 }
 
+const paidForm = document.getElementById("paid-actions");
+const paidSwitch = paidForm.querySelector('[role="switch"]');
+let paidAllowed = paidSwitch.dataset.allowed === "true";
+
+function setPaidButton(button, ready = button.dataset.paidReady === "true") {
+  button.dataset.paidReady = String(ready);
+  button.disabled = !paidAllowed || !ready || button.getAttribute("aria-disabled") === "true";
+}
+
+paidForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const data = new FormData(paidForm, paidSwitch);
+  const status = document.getElementById("paid-toggle-status");
+  paidSwitch.disabled = true;
+  try {
+    const response = await fetch(paidForm.action, { method: "POST", body: data });
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error || state.detail);
+    paidAllowed = state.selected && !state.blocker;
+    paidSwitch.setAttribute("aria-checked", String(state.selected));
+    paidSwitch.value = String(!state.selected);
+    paidSwitch.querySelector("span").textContent = state.selected ? "On" : "Off";
+    status.textContent = state.blocker;
+    for (const button of document.querySelectorAll("[data-paid-ready]")) setPaidButton(button);
+    for (const hint of document.querySelectorAll("[data-paid-status]")) {
+      hint.hidden = !state.message;
+      hint.querySelector("[data-paid-message]").textContent = state.message;
+      hint.querySelector("button").hidden = state.selected;
+    }
+  } catch (error) {
+    status.textContent = error.message || "Could not update paid actions.";
+  } finally {
+    paidSwitch.disabled = false;
+  }
+});
+
 const docling = document.querySelector(".docling");
 if (docling) {
   const help = docling.querySelector(".info");
@@ -23,8 +59,7 @@ if (setup) {
   const snapshot = setup.elements.snapshot;
   const modes = [...document.querySelectorAll('[name="example"]')];
   const selected = document.getElementById("selected-example");
-  const generate = setup.querySelector("[data-paid-button]");
-  const paid = !generate.disabled;
+  const generate = setup.querySelector("[data-loading]");
   function showSelection() {
     const example = modes.find(input => input.checked);
     for (const preview of document.querySelectorAll("[data-example]")) {
@@ -32,7 +67,7 @@ if (setup) {
     }
     selected.hidden = !example;
     selected.textContent = example ? `Selected snapshot: ${example.dataset.title}` : "";
-    generate.disabled = !paid || !(example || snapshot.files.length);
+    setPaidButton(generate, Boolean(example || snapshot.files.length));
   }
   for (const mode of modes) {
     mode.addEventListener("change", () => {
@@ -73,6 +108,15 @@ function blocked(except) {
   return true;
 }
 let leaving = false;
+window.addEventListener("pageshow", event => {
+  if (!event.persisted) return;
+  leaving = false;
+  for (const button of document.querySelectorAll('[data-loading][aria-disabled="true"]')) {
+    button.removeAttribute("aria-disabled");
+    button.parentElement.querySelector(".request-progress").hidden = true;
+    setPaidButton(button);
+  }
+});
 window.addEventListener("beforeunload", event => {
   if (!leaving && drafts.some(dirty)) event.preventDefault();
 });
@@ -127,12 +171,12 @@ if (feedback) {
   const accept = feedback.querySelector('[value="accept"]');
   const send = feedback.querySelector('[value="feedback"]');
   const canAccept = accept && !accept.disabled;
-  const canSend = !send.disabled;
+  const canSend = !send.hasAttribute("data-paid-pending");
   function refreshFeedback() {
     const hasFeedback = [...feedback.querySelectorAll("textarea,input[type=checkbox]")].some(field =>
       !field.matches(":disabled") && (field.type === "checkbox" ? field.checked : field.value.trim()));
     if (canAccept) accept.disabled = hasFeedback;
-    if (canSend && accept) send.disabled = !hasFeedback;
+    setPaidButton(send, canSend && (!accept || hasFeedback));
   }
   async function saveFeedback() {
     if (!dirty(feedback)) return;
@@ -169,7 +213,7 @@ if (feedback) {
 
 document.addEventListener("submit", async event => {
   const form = event.target;
-  if (form.method === "dialog") return;
+  if (event.defaultPrevented || form.method === "dialog") return;
   if (leaving || blocked(form)) {
     event.preventDefault();
     return;
@@ -189,5 +233,10 @@ document.addEventListener("submit", async event => {
   if (form.elements.reviewer) form.elements.reviewer.value = reviewer?.value || "Local reviewer";
   leaving = true;
   const button = event.submitter;
-  if (button?.dataset.loading) button.textContent = button.dataset.loading;
+  if (button?.hasAttribute("data-loading")) {
+    button.setAttribute("aria-disabled", "true");
+    button.parentElement.querySelector(".request-progress").hidden = false;
+    // Keep the clicked action in the submitted form before disabling its button.
+    form.addEventListener("formdata", () => { button.disabled = true; }, { once: true });
+  }
 });

@@ -57,6 +57,7 @@ STAGES = {"model": "Data model", "values": "Values", "export": "Export"}
 RESULT_STATUSES = {"complete", "partial", "unsupported", "preloaded", "stale"}
 ERRORS = (ValueError, OSError, TimeoutError, SchemaError)
 MAX_PNG = 20 * 1024 * 1024
+PAID_OFF = "Paid actions are off."
 
 
 def create_app(
@@ -79,15 +80,18 @@ def create_app(
             raise HTTPException(404, "Snapshot session not found")
         return directory
 
-    def paid_status(blocked: str) -> str:
-        if not paid:
-            return "Paid actions are off."
+    def paid_selected(request: Request) -> bool:
+        return request.cookies.get("reviewer_paid", "on" if paid else "off") == "on"
+
+    def paid_block(blocked: str) -> str:
         if client is None and not os.getenv("OPENROUTER_API_KEY"):
             return "Set OPENROUTER_API_KEY to enable paid actions."
         return blocked
 
-    def require_paid() -> None:
-        reason = paid_status(workflow.request_history(ledger, {})[2])
+    def require_paid(request: Request) -> None:
+        if not paid_selected(request):
+            raise ValueError(PAID_OFF + " Enable in LLM requests.")
+        reason = paid_block(workflow.request_history(ledger, {})[2])
         if reason:
             raise ValueError(reason)
 
@@ -104,6 +108,34 @@ def create_app(
         ):
             raise HTTPException(403, "Reload the reviewer page before submitting")
 
+    @app.post("/paid-actions")
+    async def toggle_paid(request: Request):
+        async with request.form(max_files=0, max_fields=2) as form:
+            check_form(request, form)
+            setting = form.get("enabled")
+            if setting not in ("true", "false"):
+                raise HTTPException(400, "Choose whether to enable paid actions")
+        selected = setting == "true"
+        blocker = paid_block(
+            (await run_in_threadpool(workflow.request_history, ledger, {}))[2]
+        )
+        if selected and blocker:
+            return JSONResponse({"error": blocker}, status_code=409)
+        response = JSONResponse(
+            {
+                "selected": selected,
+                "blocker": blocker,
+                "message": blocker if selected else PAID_OFF,
+            }
+        )
+        response.set_cookie(
+            "reviewer_paid",
+            "on" if selected else "off",
+            httponly=True,
+            samesite="strict",
+        )
+        return response
+
     def render(
         request: Request,
         stage="input",
@@ -115,24 +147,35 @@ def create_app(
         result=None,
     ):
         saved = workflow.sessions(workspace)
+        if stage == "input":
+            active = request.query_params.get("session")
+            sid = active if active in saved else None
+        nav_result = request.query_params.get("result", "")
         total, charges, block = workflow.request_history(ledger, saved)
         token = csrf_cookie(request) or uuid.uuid4().hex
+        selected = paid_selected(request)
+        blocker = paid_block(block)
         context = {
             "stage": stage,
             "sid": sid,
+            "nav_result": (
+                nav_result if sid and workflow.ID.fullmatch(nav_result) else None
+            ),
             "stages": STAGES,
             "examples": EXAMPLES,
             "docling": have_docling,
             "csrf": token,
             "nonce": uuid.uuid4().hex,
-            "paid_error": paid_status(block),
+            "paid_selected": selected,
+            "paid_blocker": blocker,
+            "paid_error": blocker if selected else PAID_OFF,
             "notice": notice,
             "error": error,
             "total": total,
             "charges": charges,
             "posted": posted or {},
         }
-        if sid is None:
+        if stage == "input":
             context["saved"] = sorted(
                 ((key, session_name(path)) for key, path in saved.items()),
                 key=lambda item: item[1].casefold(),
@@ -213,6 +256,7 @@ def create_app(
                     values=values,
                     matches=matches,
                     chosen=chosen,
+                    nav_result=chosen,
                     methods=workflow.METHODS,
                     groups=workflow.value_groups(values) if matches else [],
                     last_extraction=next(iter(reports.values()), None),
@@ -257,7 +301,7 @@ def create_app(
                 return RedirectResponse(f"/sessions/{sid}/model", 303)
             directory = None
             try:
-                require_paid()
+                require_paid(request)
                 if "docling" in form and not have_docling:
                     raise ValueError(
                         "Install the optional Docling dependency to use preprocessing."
@@ -307,7 +351,14 @@ def create_app(
         with lock:
             return render(request, stage, sid)
 
-    def model_action(directory: Path, sid: str, form: Any, action: str, reviewer: str):
+    def model_action(
+        request: Request,
+        directory: Path,
+        sid: str,
+        form: Any,
+        action: str,
+        reviewer: str,
+    ):
         review = workflow.review_model(directory)
         state, pending = review["state"], review["pending"]
         revision = len(review["session"].revisions)
@@ -377,7 +428,7 @@ def create_app(
         elif pending:
             raise ValueError("Decide whether to use the suggested revision first.")
         elif action == "feedback":
-            require_paid()
+            require_paid(request)
             if review["model"] and not (feedback.comments or feedback.answers):
                 raise ValueError("Add an answer or other comments before submitting.")
             workflow.submit_feedback(
@@ -392,7 +443,14 @@ def create_app(
             return RedirectResponse(f"/sessions/{sid}/values", 303)
         return RedirectResponse(f"/sessions/{sid}/model", 303)
 
-    def value_action(directory: Path, sid: str, form: Any, action: str, reviewer: str):
+    def value_action(
+        request: Request,
+        directory: Path,
+        sid: str,
+        form: Any,
+        action: str,
+        reviewer: str,
+    ):
         session = load_session(directory)
         reports = workflow.result_sets(directory)
         if action == "extract":
@@ -411,7 +469,7 @@ def create_app(
                 return RedirectResponse(
                     f"/sessions/{sid}/values?result={existing}", 303
                 )
-            require_paid()
+            require_paid(request)
             report = run_accepted_extraction(
                 directory,
                 directory / "extractions" / nonce,
@@ -481,10 +539,10 @@ def create_app(
                         303,
                     )
                 if stage == "model":
-                    return model_action(directory, sid, form, action, reviewer)
+                    return model_action(request, directory, sid, form, action, reviewer)
                 if (stage == "export") != (action == "download"):
                     raise HTTPException(400, "Action is unavailable on this page")
-                return value_action(directory, sid, form, action, reviewer)
+                return value_action(request, directory, sid, form, action, reviewer)
             except ERRORS as issue:
                 if action == "draft-feedback":
                     return JSONResponse({"error": str(issue)}, status_code=409)
@@ -523,7 +581,7 @@ def main() -> None:
     parser.add_argument(
         "--enable-paid",
         action="store_true",
-        help="Permit explicit OpenRouter actions under the cumulative $5 budget.",
+        help="Start with paid actions on by default under the cumulative $5 budget.",
     )
     parser.add_argument("--port", type=int, default=8000)
     args = parser.parse_args()
