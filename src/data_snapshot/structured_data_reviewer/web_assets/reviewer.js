@@ -1,0 +1,193 @@
+"use strict";
+
+for (const button of document.querySelectorAll("[data-dialog]")) {
+  button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
+}
+
+const docling = document.querySelector(".docling");
+if (docling) {
+  const help = docling.querySelector(".info");
+  function showHelp(open) {
+    help.setAttribute("aria-expanded", String(open));
+    docling.toggleAttribute("data-dismissed", !open);
+  }
+  help.addEventListener("click", () => showHelp(help.getAttribute("aria-expanded") === "false"));
+  docling.addEventListener("pointerleave", () => docling.removeAttribute("data-dismissed"));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape") showHelp(false);
+  });
+}
+
+const setup = document.getElementById("setup");
+if (setup) {
+  const snapshot = setup.elements.snapshot;
+  const modes = [...document.querySelectorAll('[name="example"]')];
+  const selected = document.getElementById("selected-example");
+  const generate = setup.querySelector("[data-paid-button]");
+  const paid = !generate.disabled;
+  function showSelection() {
+    const example = modes.find(input => input.checked);
+    for (const preview of document.querySelectorAll("[data-example]")) {
+      preview.hidden = preview.dataset.example !== example?.value;
+    }
+    selected.hidden = !example;
+    selected.textContent = example ? `Selected snapshot: ${example.dataset.title}` : "";
+    generate.disabled = !paid || !(example || snapshot.files.length);
+  }
+  for (const mode of modes) {
+    mode.addEventListener("change", () => {
+      snapshot.value = "";
+      showSelection();
+    });
+  }
+  snapshot.addEventListener("change", () => {
+    if (snapshot.files.length) for (const mode of modes) mode.checked = false;
+    showSelection();
+  });
+  showSelection();
+}
+
+const reviewer = document.getElementById("reviewer");
+if (reviewer) {
+  reviewer.value = sessionStorage.getItem("reviewer-name") || reviewer.value;
+  reviewer.addEventListener("change", () => sessionStorage.setItem("reviewer-name", reviewer.value));
+}
+
+const warning = document.getElementById("unsaved");
+const drafts = [...document.querySelectorAll("form[data-draft]")];
+function snapshot(form) {
+  const fields = [...form.elements].filter(field =>
+    field.name && !field.matches(":disabled,[type=hidden],button"));
+  return JSON.stringify(fields.map(field => [field.name,
+    field.type === "checkbox" ? field.checked : field.type === "number" && field.value !== ""
+      ? field.valueAsNumber : field.value]));
+}
+const baseline = new Map(drafts.map(form => [form, snapshot(form)]));
+function dirty(form) {
+  return form.hasAttribute("data-unsaved") || baseline.get(form) !== snapshot(form);
+}
+function blocked(except) {
+  if (!drafts.some(form => form !== except && dirty(form))) return false;
+  warning.hidden = false;
+  warning.scrollIntoView({ block: "nearest" });
+  return true;
+}
+let leaving = false;
+window.addEventListener("beforeunload", event => {
+  if (!leaving && drafts.some(dirty)) event.preventDefault();
+});
+document.addEventListener("click", event => {
+  const link = event.target.closest("a[href]");
+  if (!link || link.hasAttribute("data-draft-ignore")) return;
+  if (link.hasAttribute("data-discard")) {
+    if (blocked(link.closest("form"))) event.preventDefault();
+    else leaving = true;
+  } else if (blocked()) event.preventDefault();
+});
+
+const dataForm = document.getElementById("values-editor");
+if (dataForm) {
+  const groups = [...dataForm.querySelectorAll("[data-value-group]")];
+  document.getElementById("value-group")?.addEventListener("change", event => {
+    for (const group of groups) group.hidden = event.target.value !== group.dataset.valueGroup;
+  });
+  function updateValues() {
+    for (const row of dataForm.querySelectorAll("[data-observation]")) {
+      const value = row.querySelector("[data-original]");
+      const original = JSON.parse(value.dataset.original);
+      const current = !value.value.trim() ? null : value.type === "number" ? value.valueAsNumber : value.value;
+      row.querySelector("[data-change]").textContent = current === original ? "" : original === null ? "Was blank" : `Was ${original}`;
+      const method = row.querySelector('[name$=":method"]');
+      const note = row.querySelector('[name$=":note"]');
+      const source = row.querySelector('[name$=":raw_text"]');
+      const error = current === null && (method.value !== "missing" || !note.value.trim())
+        ? "Choose Missing and add a review note for a blank value."
+        : current !== null && method.value === "missing" ? "Choose Printed or Estimated for a present value."
+        : method.value === "printed" && !source.value.trim() ? "Enter source text for a printed value."
+        : method.value === "estimated" && !note.value.trim() ? "Add a review note for an estimated value."
+        : "";
+      method.setCustomValidity(error);
+    }
+    const changed = dirty(dataForm);
+    const valid = dataForm.checkValidity();
+    dataForm.querySelector('[value="save-values"]').disabled = !valid || !changed;
+    dataForm.querySelector('[value="approve-values"]').disabled = !valid || (!changed && dataForm.dataset.reviewed === "true");
+    document.getElementById("value-validation").hidden = valid;
+  }
+  dataForm.addEventListener("input", updateValues);
+  updateValues();
+}
+
+const feedback = document.getElementById("feedback");
+let pendingSave = Promise.resolve();
+let saveTimer;
+let submittingFeedback = false;
+if (feedback) {
+  const status = document.getElementById("feedback-status");
+  const accept = feedback.querySelector('[value="accept"]');
+  const send = feedback.querySelector('[value="feedback"]');
+  const canAccept = accept && !accept.disabled;
+  const canSend = !send.disabled;
+  function refreshFeedback() {
+    const hasFeedback = [...feedback.querySelectorAll("textarea,input[type=checkbox]")].some(field =>
+      !field.matches(":disabled") && (field.type === "checkbox" ? field.checked : field.value.trim()));
+    if (canAccept) accept.disabled = hasFeedback;
+    if (canSend && accept) send.disabled = !hasFeedback;
+  }
+  async function saveFeedback() {
+    if (!dirty(feedback)) return;
+    const sent = snapshot(feedback);
+    const data = new FormData(feedback);
+    data.set("action", "draft-feedback");
+    try {
+      const response = await fetch(location.pathname, { method: "POST", body: data });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      for (const field of document.querySelectorAll('input[name="version"]')) field.value = result.version;
+      baseline.set(feedback, sent);
+      status.textContent = "Feedback draft saved";
+      warning.hidden = true;
+    } catch (error) {
+      status.textContent = error.message || "Could not save the feedback draft.";
+    }
+  }
+  function syncQuestionInputs() {
+    for (const unknown of feedback.querySelectorAll('input[name^="unknown:"]')) {
+      unknown.closest("fieldset").querySelector("textarea").disabled = unknown.checked;
+    }
+  }
+  syncQuestionInputs();
+  baseline.set(feedback, snapshot(feedback));
+  feedback.addEventListener("input", () => {
+    syncQuestionInputs();
+    refreshFeedback();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { pendingSave = pendingSave.then(saveFeedback); }, 400);
+  });
+  refreshFeedback();
+}
+
+document.addEventListener("submit", async event => {
+  const form = event.target;
+  if (form.method === "dialog") return;
+  if (leaving || blocked(form)) {
+    event.preventDefault();
+    return;
+  }
+  if (form === feedback && !submittingFeedback) {
+    event.preventDefault();
+    clearTimeout(saveTimer);
+    await pendingSave;
+    setTimeout(() => {
+      submittingFeedback = true;
+      if (event.submitter) form.requestSubmit(event.submitter);
+      else form.requestSubmit();
+      submittingFeedback = false;
+    }, 0);
+    return;
+  }
+  if (form.elements.reviewer) form.elements.reviewer.value = reviewer?.value || "Local reviewer";
+  leaving = true;
+  const button = event.submitter;
+  if (button?.dataset.loading) button.textContent = button.dataset.loading;
+});

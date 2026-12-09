@@ -1,7 +1,5 @@
 """Present the saved statistical meaning without requiring the structured editor."""
 
-import streamlit as st
-
 from data_snapshot.structured_data_extraction.working_model import (
     Category,
     ModelReference,
@@ -179,6 +177,8 @@ def render_model_summary(model: WorkingModel, *, show_decisions: bool = True) ->
     show_decisions : bool, optional
         Include read-only decisions; false when the Q&A controller renders them.
     """
+    import streamlit as st
+
     st.subheader("What will be extracted")
     st.caption("Compare these proposed meanings and their scope with the image.")
     for component in model.components:

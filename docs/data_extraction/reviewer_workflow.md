@@ -6,10 +6,51 @@ It processes one PNG through **Input → Data model → Values → Export**.
 Docling preprocessing is optional; OpenRouter handles proposals, revisions and
 value extraction. The implementation is independent of metadata extraction.
 
+## Launch the local web reviewer
+
+From the `new-ui` checkout, install the FastAPI reviewer with Python 3.10 and
+initialize its cumulative $5 journal once:
+
+```bash
+uv sync --locked --extra review_web
+uv run --no-sync python -m data_snapshot.structured_data_reviewer.web --init-ledger
+```
+
+Open `http://127.0.0.1:8000`. Subsequent launches omit `--init-ledger`. The
+web reviewer keeps its saved sessions and the spending journal under
+`data/structured_data_trials/new_ui/`. The existing Streamlit sessions and
+spending history have their own locations.
+
+Upload a PNG or select one of the bundled examples: Labor income table, Trade
+policy bar chart, or Shona employment line chart. Selecting an example previews
+its source PNG. **Generate data model**, **Submit feedback**, and **Extract
+values with LLM** each require an explicit action. To enable them, supply
+`OPENROUTER_API_KEY` in the process environment (or a local `.env` passed to `uv`):
+
+```bash
+uv run --no-sync --env-file .env python -m data_snapshot.structured_data_reviewer.web --enable-paid
+```
+
+**LLM requests** shows the running total and one line per request, with costs
+displayed to four decimal places. Pending charges retain their reservations and
+block further paid actions. The web reviewer listens on loopback for local use.
+
+To install the optional Docling preprocessing, run
+`uv sync --locked --extra review_web --extra structured_data` and follow the
+[local model setup](../../src/data_snapshot/structured_data_extraction/README.md#environment).
+The checkbox starts unchecked. Without Docling installed, the disabled control
+explains how to enable it. The [six-image comparison](P1_docling_proposal_comparison.md)
+found mixed effects on initial data model quality.
+
+To run the web reviewer checks with recorded responses, install `--extra test`
+alongside `--extra review_web`, then run
+`uv run --no-sync python -m pytest tests/test_snapshot_web_reviewer.py -q`.
+
 ## Launch from main
 
-Use `/home/ajd/data-snapshot`. The `new-ux` checkout is no longer required to
-run the approved build. If the environment is already installed, skip setup.
+The original Streamlit reviewer runs from `/home/ajd/data-snapshot`. The
+`new-ux` checkout is no longer required to run the approved build. If the
+environment is already installed, skip setup.
 
 For an image-only installation, use Python 3.10 and the locked uv environment:
 

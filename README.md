@@ -39,7 +39,7 @@ Source-document metadata is a separate concern.
 | Schema Discovery | Reproduce the discovery, validation, and schema-evolution research | [Schema discovery guide](notebooks/schema_discovery/README.md) |
 | Canonical Metadata Schema | Validate metadata and generate JSON Schema and field references | [Schema guide](src/data_snapshot/metadata_schema/README.md) |
 | Data Snapshot Metadata Extraction | Extract Schema v1.4 metadata from images and review gold records | [Metadata extraction guide](src/data_snapshot/metadata_extraction/README.md) |
-| Structured data reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Launch and workflow](docs/data_extraction/reviewer_workflow.md), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
+| Structured data reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Launch the local web reviewer](docs/data_extraction/reviewer_workflow.md#launch-the-local-web-reviewer), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
 | Source Document Metadata | Convert and normalize parent-document metadata for dataset publication | [Source metadata guide](src/data_snapshot/metadata/README.md) |
 | Research Notebooks | Run maintained notebooks and identify historical material | [Notebook guide](notebooks/README.md) |
 | Schema Discovery Manuscript | Build and maintain the Paper 2 manuscript | [Manuscript guide](docs/schema-discovery_manuscript/README.md) |
@@ -98,6 +98,11 @@ extras for that environment, so include every extra the next workflow needs.
 The `tfid` and `unlimitedocr` extras are mutually exclusive; `--all-extras` is
 unsupported. Unlimited-OCR uses native Transformers 5.20.1 and a CUDA GPU with
 BF16 support; the project remains on Python 3.10.
+
+Docling preprocessing is optional for the structured data reviewer. To enable it,
+install the `structured_data` extra and prefetch the Docling models. The
+[reviewer setup guide](docs/data_extraction/reviewer_workflow.md#launch-the-local-web-reviewer)
+covers both the image-only and Docling setups.
 
 ### Notebook kernels
 

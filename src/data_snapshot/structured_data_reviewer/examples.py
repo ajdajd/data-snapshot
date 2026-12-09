@@ -163,8 +163,11 @@ def preprocess_upload(
 
     if not content.startswith(b"\x89PNG\r\n\x1a\n"):
         raise ValueError("Please upload a PNG image")
-    with fitz.open(stream=content, filetype="png") as document:
-        document[0].get_pixmap()
+    try:
+        with fitz.open(stream=content, filetype="png") as document:
+            document[0].get_pixmap()
+    except (fitz.FileDataError, fitz.mupdf.FzErrorBase) as error:
+        raise ValueError("This PNG could not be read. Choose a valid PNG.") from error
     root = workspace / "uploads" / uuid.uuid4().hex
     root.mkdir(parents=True)
     image = root / "snapshot.png"

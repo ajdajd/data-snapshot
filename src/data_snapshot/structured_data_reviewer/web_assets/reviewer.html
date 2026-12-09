@@ -1,0 +1,261 @@
+{% macro fields(revision=none, version=none) %}
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input type="hidden" name="reviewer" value="Local reviewer">
+  {% if revision is not none %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
+  {% if version is not none %}<input type="hidden" name="version" value="{{ version }}">{% endif %}
+{% endmacro %}
+{% macro meaning(model) %}
+  <h2>What will be extracted</h2>
+  {% for component in model.components %}
+    <section class="meaning">
+      <h3>{{ component.name }}</h3>
+      <p>{{ component.one_result_means }}</p>
+      {% for field in component.fields %}
+        <p><strong>{{ field.name }}</strong><br>{% for category in field.categories %}{{ label(category) }}{% if not loop.last %}, {% endif %}{% else %}Source text{% endfor %}</p>
+      {% endfor %}
+      <p><strong>Values</strong><br>{{ component.results | map(attribute='name') | join(', ') }}</p>
+      <p><strong>Extraction method</strong><br>{{ 'Copy written values only. Missing values stay blank.' if component.extraction_policy == 'printed_only' else 'Use written values and allow approximate readings. Estimates are marked.' }}</p>
+      {% for context in model.contexts %}
+        {% set scopes = context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}
+        {% if scopes %}
+          <p><strong>{{ context.name }}</strong><br>{{ context.value or ('Not applicable' if context.status == 'not_applicable' else 'Unknown') }}{% if context.status == 'interpretation' %} · Needs confirmation{% endif %}
+          {% for scope in scopes %}<br><small>Applies to {{ scope_label(model, scope) }}</small>{% endfor %}</p>
+        {% endif %}
+      {% endfor %}
+      <details><summary>What each part means</summary>
+        <dl>{% for field in component.fields %}<dt>{{ field.name }}</dt><dd>{{ field.meaning }}</dd>{% endfor %}
+        {% for result in component.results %}<dt>{{ result.name }}</dt><dd>{{ result.meaning }} · {{ result.value_type }}</dd>{% endfor %}
+        {% for context in model.contexts %}{% if context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}<dt>{{ context.name }}</dt><dd>{{ context.meaning }}</dd>{% endif %}{% endfor %}</dl>
+      </details>
+    </section>
+  {% endfor %}
+  {% if model.relationships %}
+    <details><summary>How the groups relate</summary>
+    {% for relation in model.relationships %}<p><strong>{{ reference_label(model, relation.from_ref) }} → {{ reference_label(model, relation.to_ref) }}</strong><br>{{ relation.description }}{% if relation.status == 'interpretation' %} · Needs confirmation{% endif %}</p>{% endfor %}
+    </details>
+  {% endif %}
+  {% set answered = model.questions | rejectattr('resolution', 'equalto', 'unresolved') | list %}
+  {% if answered %}<details><summary>Recorded answers</summary>{% for question in answered %}<p><strong>{{ question.question }}</strong><br>{{ question.answer }}</p>{% endfor %}</details>{% endif %}
+{% endmacro %}
+{% macro result_selector() %}
+  {% if reports | length > 1 %}
+    <form method="get" class="row" data-guard>
+      <label>Saved result set <select name="result">
+      {% for key, report in reports %}<option value="{{ key }}" {% if key == chosen %}selected{% endif %}>{{ report.status | capitalize }} · Data model revision {{ report.model_revision }} · {{ loop.index }}</option>{% endfor %}
+      </select></label>
+      <button>Open result set</button>
+    </form>
+  {% endif %}
+{% endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ stages.get(stage, 'Input') }} · Data Snapshot</title>
+  <link rel="stylesheet" href="/assets/reviewer.css">
+  <script src="/assets/reviewer.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="/">Data Snapshot</a>
+    <nav aria-label="Review stages"><ol>
+      <li><a href="/" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
+      {% for key, title in stages.items() %}<li>
+      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if key != 'model' and chosen %}?result={{ chosen }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
+      {% else %}<span>{{ title }}</span>{% endif %}
+      </li>{% endfor %}
+    </ol></nav>
+    <button type="button" class="history-button" data-dialog="llm-requests" aria-haspopup="dialog">LLM requests</button>
+  </header>
+  <dialog id="llm-requests" aria-labelledby="requests-title">
+    <div class="row spread"><h2 id="requests-title">LLM requests</h2><form method="dialog"><button>Close</button></form></div>
+    <p>Running total <strong class="amount">{{ total }}</strong></p>
+    {% if charges %}
+      <div class="request-list"><table>
+        <thead><tr><th scope="col">Session name</th><th scope="col">Action</th><th scope="col" class="amount">USD amount</th></tr></thead>
+        <tbody>{% for snapshot, action, amount in charges %}<tr><td>{{ snapshot }}</td><td>{{ action }}</td><td class="amount">{{ amount }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    {% elif total != 'Unavailable' %}<p class="muted">No LLM requests yet.</p>{% endif %}
+    {% if paid_error %}<p class="muted">{{ paid_error }}</p>{% endif %}
+  </dialog>
+  <main class="{{ 'input-page' if stage == 'input' else 'review-page' }}">
+    {% if error %}<p class="alert" role="alert">{{ error }}</p>{% endif %}
+    {% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+    <p class="alert" id="unsaved" role="alert" hidden>Save or discard your unsaved changes before leaving this screen.</p>
+    {% if stage == 'input' %}
+      <section class="panel stack">
+        <div class="row spread"><h1>Set up your snapshot</h1><button type="button" data-dialog="resume" aria-haspopup="dialog">Resume saved work</button></div>
+        <form method="post" enctype="multipart/form-data" class="stack" id="setup">
+          {{ fields() }}<input type="hidden" name="nonce" value="{{ nonce }}">
+          <label>Upload a PNG<input name="snapshot" type="file" accept="image/png"></label>
+          <p id="selected-example" class="muted" hidden></p>
+          <div class="docling">
+            <label class="inline {% if not docling %}unavailable{% endif %}"><input name="docling" type="checkbox" aria-describedby="docling-help" {% if not docling %}disabled{% elif 'docling' in posted %}checked{% endif %}>Preprocess with Docling</label>
+            <button type="button" class="info" aria-label="About Docling preprocessing" aria-controls="docling-help" aria-expanded="false">?</button>
+            <div id="docling-help" class="tooltip" role="tooltip">Docling runs locally to read text and tables from the PNG. It gives the model extra evidence alongside the image. In a small test, its effect on data model quality was mixed.
+              {% if not docling %}<p><strong>Install the optional Docling dependency to enable this setting.</strong></p>{% endif %}
+            </div>
+          </div>
+          <label>Other comments <small>Optional</small><textarea name="comments" rows="3" placeholder="Add context for the data model">{{ posted.get('comments', '') }}</textarea></label>
+          <label class="reviewer-label">Reviewer name<input id="reviewer" value="Local reviewer" maxlength="120"></label>
+          <div class="row"><button class="primary" data-paid-button data-loading="Generating data model…" {% if paid_error %}disabled{% endif %}>Generate data model</button>{% if paid_error %}<span class="muted">{{ paid_error }}</span>{% endif %}</div>
+        </form>
+      </section>
+      <section class="panel">
+        <fieldset>
+          <legend>Or use an example snapshot</legend>
+          <div class="row example-options">
+            {% for key, title in examples.items() %}<label class="inline"><input type="radio" name="example" form="setup" value="{{ key }}" data-title="{{ title }}" {% if posted.get('example') == key %}checked{% endif %}>{{ title }}</label>{% endfor %}
+          </div>
+        </fieldset>
+        {% for key, title in examples.items() %}<figure data-example="{{ key }}" hidden><img src="/examples/{{ key }}.png" alt="{{ title }}" loading="lazy"></figure>{% endfor %}
+      </section>
+      <dialog id="resume" aria-labelledby="resume-title">
+        <div class="row spread"><h2 id="resume-title">Resume saved work</h2><form method="dialog"><button>Close</button></form></div>
+        {% if saved %}<ul>{% for key, title in saved %}<li><a href="/sessions/{{ key }}/model">{{ title }}</a></li>{% endfor %}</ul>
+        {% else %}<p class="muted">No saved sessions yet.</p>{% endif %}
+      </dialog>
+    {% else %}
+      <div class="row spread identity">
+        <form method="post" class="row">
+          {{ fields() }}
+          {% if chosen %}<input type="hidden" name="result" value="{{ chosen }}">{% endif %}
+          <label>Session name<input name="name" value="{{ name }}" maxlength="180" required></label>
+          <button name="action" value="rename">Save name</button>
+        </form>
+        <label class="reviewer-label">Reviewer name<input id="reviewer" value="Local reviewer" maxlength="120"></label>
+      </div>
+      <div class="review-layout">
+        <aside class="panel source">
+          <h2>Source snapshot</h2>
+          <a href="/sessions/{{ sid }}/snapshot.png" target="_blank" rel="noopener" data-draft-ignore aria-label="Open source image at full size"><img src="/sessions/{{ sid }}/snapshot.png" alt="Source snapshot"></a>
+          <p class="muted">Docling preprocessing · {{ 'Used' if session.docling_sha256 else 'Off' }}</p>
+        </aside>
+        <section class="panel stack">
+        {% if stage == 'model' %}
+          <div class="row spread"><h1>Review the data model</h1>{% if model %}<span class="status">{{ 'Accepted' if session.accepted_revision else 'Draft' }} · Revision {{ session.revisions | length }}</span>{% endif %}</div>
+          {% if latest_response %}<section><h2>Latest response</h2><p class="preserve">{{ latest_response.explanation }}</p></section>{% endif %}
+          {% if model %}{{ meaning(model) }}{% else %}<p>The snapshot is saved. Generate a data model to start review.</p>{% endif %}
+          {% if pending and pending.status == 'submitted' %}<p class="alert">A request is still marked submitted. Refresh to check for a saved result.</p>{% endif %}
+          {% if latest and latest.status == 'failed' %}<p class="alert">The last request failed. Your feedback is saved. Submitting again makes a new request.{% if latest_error %} {{ latest_error }}{% endif %}</p>{% endif %}
+          {% if suggestion and model %}
+            <section><h2>Changes to review</h2>
+            {% if changes %}<div class="table-wrap"><table><thead><tr><th>Item</th><th>Current</th><th>Proposed</th></tr></thead>
+            <tbody>{% for change in changes %}<tr><td>{{ change['Changed item'] }}</td><td>{{ change['Current draft'] }}</td><td>{{ change['Proposed revision'] }}</td></tr>{% endfor %}</tbody></table></div>
+            {% else %}<p>No changes to the displayed meanings or answers.</p>{% endif %}
+            </section>
+          {% elif suggestion %}{{ meaning(suggestion) }}{% endif %}
+          <form method="post" id="feedback" class="stack" data-draft>
+            {{ fields(session.revisions | length, state.version) }}
+            {% if suggestion %}
+              <input type="hidden" name="proposal" value="{{ pending.id }}">
+              <div class="row"><button name="action" value="apply" class="primary" {% if base != pending.base_sha256 %}disabled{% endif %}>Use revised draft</button><button name="action" value="keep">Keep current draft</button></div>
+            {% endif %}
+            {% if questions %}<h2>Review decisions</h2>{% endif %}
+            {% for question in questions %}
+              <fieldset class="meaning" {% if pending %}disabled{% endif %}>
+                <legend>{{ question.question }}</legend>
+                {% for scope in question.applies_to %}<p class="muted">{{ scope_label(model, scope) }}</p>{% endfor %}
+                <label>Your answer<textarea name="answer:{{ question.id }}" rows="2">{{ draft.answers.get(question.id, '') }}</textarea></label>
+                <label class="inline"><input type="checkbox" name="unknown:{{ question.id }}" {% if question.id in draft.unknown %}checked{% endif %}>Keep unknown</label>
+              </fieldset>
+            {% endfor %}
+            <label>Other comments<textarea name="comments" rows="3">{{ draft.comments }}</textarea></label>
+            <div class="row">
+              <button name="action" value="feedback" data-loading="Submitting to the LLM…" {% if paid_error or pending %}disabled{% endif %}>{{ 'Submit feedback' if model else 'Generate data model' }}</button>
+              {% if model %}<button name="action" value="accept" class="primary" {% if pending %}disabled{% endif %}>Accept data model</button>{% endif %}
+              <span class="muted" id="feedback-status" role="status">{% if paid_error %}{{ paid_error }}{% endif %}</span>
+            </div>
+          </form>
+          {% if state.turns %}<details><summary>Review history</summary><ol class="turns">
+            {% for turn in state.turns | reverse %}<li><strong>{{ turn.status | capitalize }}</strong>{% for answer in turn.feedback.answers %}<p>{{ answer.question }} · {{ answer.answer or 'Keep unknown' }}</p>{% endfor %}{% if turn.feedback.comments %}<p>{{ turn.feedback.comments }}</p>{% endif %}</li>{% endfor %}
+          </ol></details>{% endif %}
+          {% if model %}
+            <details {% if posted.get('action') == 'save-model' %}open{% endif %}><summary>Advanced editing</summary>
+              <form method="post" class="stack" id="model-editor" data-draft {% if posted.get('action') == 'save-model' %}data-unsaved{% endif %}>
+                {{ fields(session.revisions | length, state.version) }}
+                {% for group, inputs in editor.items() %}<details><summary>{{ group }}</summary>
+                  <div class="stack editor-fields">{% for field in inputs %}
+                    {% set current = posted.get(field.name, field.value) %}
+                    <label>{{ field.label }}
+                      {% if field.options %}<select name="{{ field.name }}">{% for value, title in field.options %}<option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+                      {% elif field.structured %}<textarea name="{{ field.name }}" rows="4" class="code" required>{{ current }}</textarea>
+                      {% else %}<input name="{{ field.name }}" value="{{ current if current is not none else '' }}" {% if not field.optional %}required{% endif %}>
+                      {% endif %}
+                    </label>
+                  {% endfor %}</div>
+                </details>{% endfor %}
+                <div class="row"><button name="action" value="save-model" class="primary" {% if pending %}disabled{% endif %}>Save data model draft</button><a class="button" data-discard href="/sessions/{{ sid }}/model">Discard unsaved data model changes</a></div>
+              </form>
+            </details>
+          {% endif %}
+        {% elif stage == 'values' %}
+          <h1>Review the extracted values</h1>
+          {% if session.accepted_revision %}
+            <form method="post" class="row">
+              {{ fields(session.accepted_revision) }}<input type="hidden" name="nonce" value="{{ nonce }}">
+              <button name="action" value="extract" data-loading="Extracting values…" {% if paid_error or extracted %}disabled{% endif %}>Extract values with LLM</button>
+              {% if extracted %}<span class="muted">Values are saved for this data model.</span>{% elif paid_error %}<span class="muted">{{ paid_error }}</span>{% endif %}
+            </form>
+          {% else %}<p><a href="/sessions/{{ sid }}/model">Accept the data model</a> before extracting values.</p>{% endif %}
+          {% if last_extraction and last_extraction.status in ['failed', 'interrupted', 'prepared', 'requesting'] %}<p class="alert">The last extraction has no usable result. Its request artifacts remain saved.</p>{% endif %}
+          {{ result_selector() }}
+          {% if matches %}
+            <div class="row spread"><span class="status">{{ 'Reviewed' if values.review.reviewed_revision else 'Draft' }} · Revision {{ values.review.revisions | length }}</span>
+            {% if groups | length > 1 %}<label>Component and result <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label>{% endif %}</div>
+            <form method="post" id="values-editor" class="stack" data-draft {% if posted.get('action') in ['save-values', 'approve-values'] %}data-unsaved{% endif %} data-reviewed="{{ 'true' if values.review.reviewed_revision else 'false' }}">
+              {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}"><input type="hidden" name="values_revision" value="{{ values.review.revisions | length }}">
+              {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
+                {% if group.rows %}<div class="table-wrap"><table class="values"><thead><tr>
+                  {% for field in group.component.fields %}<th scope="col">{{ field.name }}</th>{% endfor %}
+                  <th scope="col">Value</th><th scope="col">Change</th><th scope="col">Source text</th><th scope="col">How obtained</th><th scope="col">Location</th><th scope="col">Review note</th>
+                </tr></thead><tbody>
+                {% for index, row, original in group.rows %}
+                  {% set prefix = 'row:' ~ index ~ ':' %}
+                  <tr data-observation>
+                  {% for field in group.component.fields %}
+                    {% set key = prefix ~ 'field:' ~ field.id %}
+                    {% set current = posted.get(key, row.dimensions[field.id]) %}
+                    <td>{% if field.categories %}
+                      <select name="{{ key }}" aria-label="{{ field.name }}, observation {{ index + 1 }}">
+                      <option value=""></option>{% for category in field.categories %}<option value="{{ category.id }}" {% if current == category.id %}selected{% endif %}>{{ label(category) }}{% if field.categories | map(attribute='source_label') | select('equalto', category.source_label) | list | length > 1 %} ({{ loop.index }}){% endif %}</option>{% endfor %}</select>
+                    {% else %}<input name="{{ key }}" value="{{ current if current is not none else '' }}" aria-label="{{ field.name }}, observation {{ index + 1 }}">{% endif %}</td>
+                  {% endfor %}
+                  {% set value = posted.get(prefix ~ 'value', row.value) %}
+                  <td><input name="{{ prefix }}value" aria-label="Value, observation {{ index + 1 }}" type="{{ 'number' if group.result.value_type == 'number' else 'text' }}" step="any" value="{{ value if value is not none else '' }}" data-original="{{ original | tojson | forceescape }}"></td>
+                  <td class="change" data-change>{% if row.value != original %}{{ 'Was blank' if original is none else 'Was ' ~ original }}{% endif %}</td>
+                  <td><input name="{{ prefix }}evidence:raw_text" value="{{ posted.get(prefix ~ 'evidence:raw_text', row.evidence.raw_text) or '' }}" aria-label="Source text, observation {{ index + 1 }}"></td>
+                  <td><select name="{{ prefix }}evidence:method" aria-label="How obtained, observation {{ index + 1 }}">{% for method in methods %}<option value="{{ method }}" {% if method == posted.get(prefix ~ 'evidence:method', row.evidence.method) %}selected{% endif %} {% if method == 'estimated' and group.component.extraction_policy == 'printed_only' %}disabled{% endif %}>{{ method | capitalize }}</option>{% endfor %}</select></td>
+                  <td><input name="{{ prefix }}evidence:location" value="{{ posted.get(prefix ~ 'evidence:location', row.evidence.location) }}" aria-label="Location, observation {{ index + 1 }}" required></td>
+                  <td><input name="{{ prefix }}evidence:note" value="{{ posted.get(prefix ~ 'evidence:note', row.evidence.note) or '' }}" aria-label="Review note, observation {{ index + 1 }}"></td>
+                  </tr>
+                {% endfor %}</tbody></table></div>
+                {% else %}<p>No values for this component and result.</p>{% endif %}
+                {% set bounded = group.rows | selectattr('1.bounds') | list %}
+                {% if bounded %}<details><summary>Extracted bounds</summary><ul>{% for index, row, original in bounded %}<li>{{ row.dimensions.values() | join(', ') }} · {{ row.bounds.lower }} to {{ row.bounds.upper }} · {{ row.bounds.evidence.method }} · {{ row.bounds.evidence.location }}{% if row.bounds.evidence.raw_text or row.bounds.evidence.note %}<br>{{ row.bounds.evidence.raw_text or row.bounds.evidence.note }}{% endif %}</li>{% endfor %}</ul></details>{% endif %}
+              </section>{% endfor %}
+              {% if values.working.omissions %}<details open><summary>Unresolved or omitted content</summary><ul>{% for omission in values.working.omissions %}<li>{{ omission.location }} · {{ omission.reason }}</li>{% endfor %}</ul></details>{% endif %}
+              <p class="muted">Save reviewed data approves the whole result set, including the slices you aren’t viewing.</p>
+              <p class="alert" id="value-validation" role="status" hidden>Check that every value has a method, supporting text or note, and a source location.</p>
+              <div class="row"><button name="action" value="save-values" disabled>Save data draft</button><button name="action" value="approve-values" class="primary" {% if values.review.reviewed_revision %}disabled{% endif %}>Save reviewed data</button>
+              <a class="button" href="?result={{ chosen }}" data-discard>Discard unsaved data changes</a></div>
+            </form>
+          {% elif values %}<p class="alert">This result belongs to an older data model. Extract values against the current model to continue.</p>{% endif %}
+        {% else %}
+          <h1>Export reviewed values</h1>
+          {{ result_selector() }}
+          {% if matches and values.review.reviewed_revision %}
+            <p>The bundle includes the source PNG, SDMX structure and data, the review record, and checksums.</p>
+            <form method="post">
+              {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}">
+              <button name="action" value="download" class="primary">Download SDMX-JSON bundle</button>
+            </form>
+          {% else %}<p><a href="/sessions/{{ sid }}/values">Review and approve current values</a> before downloading.</p>{% endif %}
+        {% endif %}
+        </section>
+      </div>
+    {% endif %}
+  </main>
+</body>
+</html>
