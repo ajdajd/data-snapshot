@@ -287,6 +287,14 @@ def test_review_corrections_approval_resume_and_model_invalidation(
     revised = save_data_review(directory, output, data, 2, "Reviewer")
     assert revised["review"]["reviewed_revision"] is None
     assert revised["review"]["reviewed_by"] is None
+    assert (
+        reviewed_export(directory, output, values_revision=2)["data"]["observations"][
+            0
+        ]["value"]
+        == 5931
+    )
+    with pytest.raises(ValueError, match="Approve the requested values revision"):
+        reviewed_export(directory, output, values_revision=3)
     save_data_review(directory, output, data, 3, "Reviewer", reviewed=True)
     model = load_session(directory).revisions[-1].model
     model.title = "New interpretation"
@@ -294,6 +302,11 @@ def test_review_corrections_approval_resume_and_model_invalidation(
     accept_model(directory, 2, "Reviewer")
     with pytest.raises(ValueError, match="current accepted data model"):
         reviewed_export(directory, output)
+    earlier = reviewed_export(directory, output, values_revision=2)
+    assert earlier["model_revision"] == 1
+    assert earlier["review"]["reviewed_revision"] == 2
+    assert earlier["review"]["reviewed_by"] == "Approver"
+    assert len(earlier["review"]["revisions"]) == 2
     with pytest.raises(ValueError, match="Data model changed"):
         save_data_review(directory, output, data, 3, "Reviewer", reviewed=True)
 
@@ -368,10 +381,12 @@ def test_initial_draft_recovery_and_legacy_review_history(
     legacy["revisions"].pop(0)
     legacy["revisions"][0]["number"] = 1
     legacy["reviewed_revision"] = 1
+    legacy.pop("approvals")
     path.write_text(json.dumps(legacy))
     before = path.read_bytes()
     resumed = load_data_review(output)
-    assert resumed["review"] == legacy
+    assert {key: resumed["review"][key] for key in legacy} == legacy
+    assert resumed["review"]["approvals"]["1"]["reviewed_by"] == "Reviewer"
     assert resumed["working"]["observations"][0]["value"] == 5931
     assert path.read_bytes() == before
     assert reviewed_export(directory, output)["data"] == corrected

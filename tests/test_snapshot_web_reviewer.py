@@ -1,8 +1,10 @@
 """Verify the local reviewer with recorded payloads and no OpenRouter calls."""
 
 import copy
+import io
 import json
 import re
+import zipfile
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -48,6 +50,8 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                 "explanation": "Updated the title",
                 "data_model": revised,
             },
+            case["data"],
+            case["data"],
             case["data"],
         ]
     )
@@ -181,6 +185,9 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         direct["model:title"] = "Reviewed labor income"
         applied = model_post(applied, "save-model", **direct)
         assert "Draft · Revision 3" in applied.text
+        assert (
+            "Review history" in applied.text and "Revision history" not in applied.text
+        )
         values = model_post(applied, "accept")
         assert values.url.path == base + "/values"
         extract = {
@@ -197,6 +204,9 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         result = hidden(values, "result")
         download = {"csrf": csrf, "action": "download", "result": result}
         assert browser.post(base + "/export", data=download).status_code == 400
+        export_before_approval = browser.get(base + "/export")
+        assert "Review and approve current values" in export_before_approval.text
+        assert 'name="result"' not in export_before_approval.text
         extraction = directory / "extractions" / result
         generated = load_data_review(extraction)["generated"]
         edits = {
@@ -212,10 +222,24 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             for field, value in row["evidence"].items():
                 edits[f"row:{index}:evidence:{field}"] = value or ""
         original = generated["observations"][0]["value"]
+        first = browser.post(
+            base + "/values", data={**edits, "action": "approve-values"}
+        )
+        assert f'<option value="{result}:1" selected>' in first.text
         edits["row:0:value"] = original + 1
         values = browser.post(base + "/values", data=edits)
         assert "Draft · Revision 2" in values.text
         assert '<th scope="col">Change</th>' not in values.text
+        assert "Restore" in values.text and "Revision history" not in values.text
+        draft_export = browser.get(base + "/export")
+        assert f'<option value="{result}:1" selected>' in draft_export.text
+        assert f'<option value="{result}:2"' not in draft_export.text
+        assert (
+            browser.post(
+                base + "/export", data={**download, "result": f"{result}:2"}
+            ).status_code
+            == 400
+        )
         fresh_values = browser.get(values.url.path)
         assert re.search(
             rf'<div class="value-edit" data-corrected>\s*<input name="row:0:value"[^>]*>\s*'
@@ -229,7 +253,13 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert f'href="{input_url}&amp;result={result}"' in approved.text
         input_page = browser.get(f"{input_url}&result={result}")
         for stage in web.STAGES:
-            assert f'href="{base}/{stage}?result={result}"' in input_page.text
+            suffix = "" if stage == "export" else f"?result={result}"
+            assert f'href="{base}/{stage}{suffix}"' in input_page.text
+        export = browser.get(base + "/export")
+        assert (
+            f'<option value="{result}:2" selected>Current approved · Model revision 3 · Values revision 2'
+            in export.text
+        )
         assert (
             "Download SDMX-JSON bundle"
             in browser.get(f"{base}/export?result={result}").text
@@ -237,6 +267,8 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         bundle = browser.post(base + "/export", data=download)
         assert bundle.headers["content-type"] == "application/zip"
         validate_bundle(bundle.content)
+
+        assert f'<option value="{result}:1" ' in export.text
         final = browser.get("/").text
         assert "$0.0037" in final and final.count("$0.0012") == 3
         assert set(
@@ -250,9 +282,77 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             }
         )
         assert load_review_state(directory).turns[-1].status == "applied"
+        first_accepted = load_session(directory).revisions[-1]
+        previous_results = set(workflow.result_sets(directory))
+        for revision, title in enumerate(
+            ["Updated model", first_accepted.model.title], first_accepted.number + 1
+        ):
+            draft_model = model_post(
+                browser.get(model_url), "save-model", **{**direct, "model:title": title}
+            )
+            assert f"Draft · Revision {revision}" in draft_model.text
+            assert load_session(directory).accepted_revision is None
+            next_values = model_post(draft_model, "accept")
+            assert load_session(directory).accepted_revision == revision
+            assert (
+                "This result belongs to an earlier data model revision"
+                in next_values.text
+            )
+            assert 'id="values-editor"' not in next_values.text
+            assert browser.post(base + "/export", data=download).status_code == 400
+            assert f'<option value="{result}:1" ' in browser.get(base + "/export").text
+            earlier_bundle = browser.post(
+                base + "/export", data={**download, "result": f"{result}:1"}
+            )
+            assert earlier_bundle.headers["content-type"] == "application/zip"
+            validate_bundle(earlier_bundle.content)
+            with zipfile.ZipFile(io.BytesIO(earlier_bundle.content)) as archive:
+                reviewed = json.loads(archive.read("reviewed.json"))
+            assert reviewed["model_revision"] == first_accepted.number
+            assert reviewed["review"]["reviewed_revision"] == 1
+            assert reviewed["data"]["observations"][0]["value"] == original
+            fresh = browser.post(
+                base + "/values",
+                data={
+                    **extract,
+                    "revision": str(revision),
+                    "nonce": hidden(next_values, "nonce"),
+                },
+            )
+            assert fresh.status_code == 200 and "Draft · Revision 1" in fresh.text
+            fresh_result = hidden(fresh, "result")
+            assert fresh_result not in previous_results
+            assert (
+                workflow.result_sets(directory)[fresh_result]["model_revision"]
+                == revision
+            )
+            previous_results.add(fresh_result)
+            assert (
+                f'<option value="{fresh_result}:1" '
+                not in browser.get(base + "/export").text
+            )
+            if revision == first_accepted.number + 1:
+                new_edits = {
+                    **edits,
+                    "result": fresh_result,
+                    "values_revision": "1",
+                    "row:0:value": original,
+                }
+                new_first = browser.post(base + "/values", data=new_edits)
+                assert f'<option value="{fresh_result}:1" selected>' in new_first.text
+                new_second = browser.post(
+                    base + "/values", data={**new_edits, "row:0:value": original + 2}
+                )
+                assert (
+                    f'<option value="{fresh_result}:2" selected>Current approved · Model revision {revision} · Values revision 2'
+                    in new_second.text
+                )
+                assert f'<option value="{fresh_result}:1" ' in new_second.text
+                assert f'<option value="{result}:2" ' in new_second.text
+        assert load_session(directory).revisions[-1].sha256 == first_accepted.sha256
         toggle = browser.post("/paid-actions", data={"csrf": csrf, "enabled": "false"})
         assert toggle.json()["selected"] is False
-        assert len(calls) == 3
+        assert len(calls) == 5
 
 
 def test_ledger_pending_charge_is_not_displayed_as_zero(tmp_path):

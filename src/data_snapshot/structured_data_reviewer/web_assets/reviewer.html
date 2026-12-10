@@ -69,7 +69,7 @@
     <nav aria-label="Review stages"><ol>
       <li><a href="{{ input_url }}" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
       {% for key, title in stages.items() %}<li>
-      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if nav_result %}?result={{ nav_result }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
+      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if nav_result and (key != 'export' or stage == 'export') %}?result={{ nav_result }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
       {% else %}<span>{{ title }}</span>{% endif %}
       </li>{% endfor %}
     </ol></nav>
@@ -258,15 +258,19 @@
               <div class="row"><button name="action" value="save-values" disabled>Save data draft</button><button name="action" value="approve-values" class="primary" {% if values.review.reviewed_revision %}disabled{% endif %}>Save reviewed data</button>
               <a class="button" href="?result={{ chosen }}" data-discard>Discard unsaved data changes</a></div>
             </form>
-          {% elif values %}<p class="alert">This result belongs to an older data model. Extract values against the current model to continue.</p>{% endif %}
+          {% elif values %}<p class="alert">This result belongs to an earlier data model revision. Extract values for the current revision to continue.</p>{% endif %}
         {% else %}
           <h1>Export reviewed values</h1>
-          {{ result_selector() }}
-          {% if matches and values.review.reviewed_revision %}
-            <p>The bundle includes the source PNG, SDMX structure and data, the review record, and checksums.</p>
-            <form method="post">
-              {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}">
-              <button name="action" value="download" class="primary">Download SDMX-JSON bundle</button>
+          {% if chosen %}
+            <form method="post" class="stack">
+              {{ fields() }}
+              <div class="row"><label>Saved result set <select name="result">
+                {% for key, option in export_options %}
+                  <option value="{{ key }}" {% if key == chosen %}selected{% endif %}>{{ 'Current approved' if key == current_approved else 'Result set ' ~ loop.index }} · Model revision {{ option.model_revision }} · Values revision {{ option.values_revision }}</option>
+                {% endfor %}
+              </select></label></div>
+              <p>The bundle includes the source PNG, SDMX structure and data, the review record, and checksums.</p>
+              <div class="row"><button name="action" value="download" class="primary">Download SDMX-JSON bundle</button></div>
             </form>
           {% else %}<p><a href="/sessions/{{ sid }}/values">Review and approve current values</a> before downloading.</p>{% endif %}
         {% endif %}

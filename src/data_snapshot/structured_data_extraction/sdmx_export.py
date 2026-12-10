@@ -482,13 +482,17 @@ def validate_snapshot_messages(reviewed: dict, structure: dict, data: dict) -> N
         raise ValueError("SDMX round-trip differs from reviewed observations")
 
 
-def export_bundle(session_dir: Path, extraction_dir: Path) -> bytes:
+def export_bundle(
+    session_dir: Path, extraction_dir: Path, *, values_revision: int | None = None
+) -> bytes:
     """Bundle the PNG, validated SDMX messages and the full review audit record.
 
     Parameters
     ----------
     session_dir, extraction_dir : Path
-        Current accepted model session and approved extraction.
+        Model-review session and approved extraction.
+    values_revision : int, optional
+        Select a specifically approved values revision to bundle.
 
     Returns
     -------
@@ -496,7 +500,9 @@ def export_bundle(session_dir: Path, extraction_dir: Path) -> bytes:
         ZIP containing snapshot.png, structure.sdmx.json, data.sdmx.json,
         reviewed.json and a SHA-256 manifest. No API calls or source changes.
     """
-    reviewed = reviewed_export(session_dir, extraction_dir)
+    reviewed = reviewed_export(
+        session_dir, extraction_dir, values_revision=values_revision
+    )
     structure, data = snapshot_messages(reviewed)
     reviewed["sdmx_formalization"] = "encoded"
     parts = {

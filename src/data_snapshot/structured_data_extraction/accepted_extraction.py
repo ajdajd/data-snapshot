@@ -24,7 +24,7 @@ from .llm import (
     _write_json,
 )
 from .model_proposal import read_docling_evidence
-from .model_review import load_session
+from .model_review import ModelReviewSession, load_session
 from .statistical import Omission
 from .working_model import ModelComponent, ResultField, Text, WorkingModel, model_digest
 
@@ -163,6 +163,18 @@ def accepted_result_model(model: WorkingModel) -> type[BaseModel]:
     )
 
 
+def accepted_model_matches(session: ModelReviewSession, report: dict[str, Any]) -> bool:
+    """Match an extraction to a recorded acceptance and its source snapshot."""
+    return any(
+        acceptance.revision == report["model_revision"]
+        and acceptance.sha256 == report["model_sha256"]
+        for acceptance in session.acceptances
+    ) and all(
+        getattr(session, key) == report[key]
+        for key in ("image_sha256", "docling_sha256", "docling_run_sha256")
+    )
+
+
 def current_model_matches(session_dir: Path, report: dict[str, Any]) -> bool:
     """Check that a result still belongs to the current explicitly accepted model.
 
@@ -179,15 +191,9 @@ def current_model_matches(session_dir: Path, report: dict[str, Any]) -> bool:
         False after model edits, a different acceptance, or a changed source.
     """
     session = load_session(session_dir)
-    return (
-        session.accepted_revision == report["model_revision"]
-        and bool(session.revisions)
-        and session.revisions[-1].sha256 == report["model_sha256"]
-        and all(
-            getattr(session, key) == report[key]
-            for key in ("image_sha256", "docling_sha256", "docling_run_sha256")
-        )
-    )
+    return session.accepted_revision == report[
+        "model_revision"
+    ] and accepted_model_matches(session, report)
 
 
 def run_accepted_extraction(

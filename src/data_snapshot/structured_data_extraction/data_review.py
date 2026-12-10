@@ -8,7 +8,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .accepted_extraction import accepted_result_model, current_model_matches
+from .accepted_extraction import (
+    accepted_model_matches,
+    accepted_result_model,
+    current_model_matches,
+)
+from .model_review import load_session
 from .working_model import WorkingModel, model_digest
 
 
@@ -39,6 +44,7 @@ def initial_data_review(
         "reviewed_revision": None,
         "reviewed_by": None,
         "reviewed_at": None,
+        "approvals": {},
     }
 
 
@@ -95,15 +101,37 @@ def load_data_review(extraction_dir: Path) -> dict[str, Any]:
     )
     if review["generated_sha256"] != _digest(generated):
         raise ValueError("Generated data changed after review began")
+    revision_hashes = {}
     for index, revision in enumerate(review["revisions"], 1):
         checked = validator.model_validate(revision["data"]).model_dump(mode="json")
         if revision["number"] != index or revision["sha256"] != _digest(checked):
             raise ValueError("Data-review history changed")
-    if review["reviewed_revision"] is not None and (
-        review["reviewed_revision"] != len(review["revisions"])
-        or not review["revisions"]
-    ):
-        raise ValueError("Data approval does not match the current revision")
+        revision_hashes[str(index)] = revision["sha256"]
+    approvals = review.setdefault("approvals", {})
+    if not isinstance(approvals, dict):
+        raise ValueError("Invalid saved approval history")
+    current = review["reviewed_revision"]
+    if current is not None:
+        key = str(current)
+        if current != len(review["revisions"]) or key not in revision_hashes:
+            raise ValueError("Data approval does not match the current revision")
+        # Older records stored only the latest explicit approval.
+        approval = {
+            "sha256": revision_hashes[key],
+            "reviewed_by": review["reviewed_by"],
+            "reviewed_at": review["reviewed_at"],
+        }
+        if approvals.setdefault(key, approval) != approval:
+            raise ValueError("Current approval differs from its saved record")
+    for key, approval in approvals.items():
+        if (
+            key not in revision_hashes
+            or not isinstance(approval, dict)
+            or approval.get("sha256") != revision_hashes[key]
+            or not isinstance(approval.get("reviewed_by"), str)
+            or not isinstance(approval.get("reviewed_at"), str)
+        ):
+            raise ValueError("Saved approval does not match a values revision")
     working = review["revisions"][-1]["data"] if review["revisions"] else generated
     return {
         "report": report,
@@ -178,9 +206,18 @@ def save_data_review(
             history["reviewed_by"] = None
             history["reviewed_at"] = None
         if reviewed:
-            history["reviewed_revision"] = len(history["revisions"])
-            history["reviewed_by"] = reviewer
-            history["reviewed_at"] = datetime.now(timezone.utc).isoformat()
+            revision = history["revisions"][-1]
+            approved_at = datetime.now(timezone.utc).isoformat()
+            history.update(
+                reviewed_revision=revision["number"],
+                reviewed_by=reviewer,
+                reviewed_at=approved_at,
+            )
+            history["approvals"][str(revision["number"])] = {
+                "sha256": revision["sha256"],
+                "reviewed_by": reviewer,
+                "reviewed_at": approved_at,
+            }
         temporary = extraction_dir / "data_review.tmp.json"
         with temporary.open("w", encoding="utf-8") as file:
             file.write(
@@ -193,13 +230,18 @@ def save_data_review(
     return load_data_review(extraction_dir)
 
 
-def reviewed_export(session_dir: Path, extraction_dir: Path) -> dict[str, Any]:
+def reviewed_export(
+    session_dir: Path, extraction_dir: Path, *, values_revision: int | None = None
+) -> dict[str, Any]:
     """Export explicitly reviewed interim JSON with model, provenance and omissions.
 
     Parameters
     ----------
     session_dir, extraction_dir : Path
-        Current accepted session and reviewed extraction.
+        Model-review session and approved extraction.
+    values_revision : int, optional
+        A specifically approved values revision. Omit to export the current
+        reviewed revision for the current accepted data model.
 
     Returns
     -------
@@ -209,15 +251,38 @@ def reviewed_export(session_dir: Path, extraction_dir: Path) -> dict[str, Any]:
     Raises
     ------
     ValueError
-        If the data are unreviewed or stale against the current model.
+        If the data lack approval or the extraction lacks a matching acceptance.
     """
     state = load_data_review(extraction_dir)
-    if state["review"]["reviewed_revision"] is None or not current_model_matches(
-        session_dir, state["report"]
-    ):
+    review = state["review"]
+    if values_revision is None:
+        values_revision = review["reviewed_revision"]
+        if values_revision is None or not current_model_matches(
+            session_dir, state["report"]
+        ):
+            raise ValueError(
+                "Review data against the current accepted data model before export"
+            )
+    elif not accepted_model_matches(load_session(session_dir), state["report"]):
         raise ValueError(
-            "Review data against the current accepted data model before export"
+            "The result set does not match an accepted data model revision"
         )
+    approval = review["approvals"].get(str(values_revision))
+    if approval is None:
+        raise ValueError("Approve the requested values revision before export")
+    revisions = review["revisions"][:values_revision]
+    export_review = {
+        **review,
+        "revisions": revisions,
+        "approvals": {
+            key: value
+            for key, value in review["approvals"].items()
+            if int(key) <= values_revision
+        },
+        "reviewed_revision": values_revision,
+        "reviewed_by": approval["reviewed_by"],
+        "reviewed_at": approval["reviewed_at"],
+    }
     return {
         "format": "data-snapshot-reviewed-json",
         "sdmx_formalization": "pending",
@@ -227,6 +292,6 @@ def reviewed_export(session_dir: Path, extraction_dir: Path) -> dict[str, Any]:
         "image_sha256": state["report"]["image_sha256"],
         "docling_sha256": state["report"]["docling_sha256"],
         "data_origin": state["report"].get("data_origin", "live LLM extraction"),
-        "data": state["working"],
-        "review": state["review"],
+        "data": revisions[-1]["data"],
+        "review": export_review,
     }

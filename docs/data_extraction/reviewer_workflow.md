@@ -36,6 +36,13 @@ running total and one line per request, with costs displayed to four decimal
 places. Pending charges retain their reservations and block further paid
 actions. The web reviewer listens on loopback for local use.
 
+Each newly accepted data model revision requires a fresh extraction, even if
+its content matches an earlier accepted revision. **Save reviewed data** makes a
+values revision downloadable with the model revision it was extracted against.
+**Export → Saved result set** defaults to the most recently approved pair and
+includes earlier approved pairs. Draft revisions require approval before they
+appear in the dropdown.
+
 To install the optional Docling preprocessing, run
 `uv sync --locked --extra review_web --extra structured_data` and follow the
 [local model setup](../../src/data_snapshot/structured_data_extraction/README.md#environment).
@@ -131,8 +138,8 @@ the original PNG to demonstrate the workflow from the beginning.
    is disabled otherwise. **Save reviewed data** approves the whole result set,
    including component/result slices not currently displayed. It can approve an
    unchanged extraction, then disables until another edit. Saved corrections
-   create a new revision; changed drafts clear previous approval. Unsaved edits
-   and results tied to an older data model block export.
+   create a new draft revision that needs its own approval to download. Unsaved
+   edits block navigation to Export.
 6. **Export.** Download the **SDMX-JSON bundle** after approval. The ZIP contains
    `snapshot.png`, `structure.sdmx.json`, `data.sdmx.json`, `reviewed.json` and
    `manifest.json`. The session name supplies the filename.

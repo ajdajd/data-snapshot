@@ -21,6 +21,7 @@ from starlette.datastructures import UploadFile
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from data_snapshot.structured_data_extraction.accepted_extraction import (
+    accepted_model_matches,
     current_model_matches,
     run_accepted_extraction,
 )
@@ -223,6 +224,47 @@ def create_app(
                     ),
                     editor=model_fields(model) if model else {},
                 )
+            elif stage == "export":
+                approved = {}
+                for key, report in workflow.result_sets(directory).items():
+                    if report[
+                        "status"
+                    ] not in RESULT_STATUSES or not accepted_model_matches(
+                        session, report
+                    ):
+                        continue
+                    review = load_data_review(directory / "extractions" / key)["review"]
+                    for revision, approval in review["approvals"].items():
+                        approved[f"{key}:{revision}"] = {
+                            "result": key,
+                            "model_revision": report["model_revision"],
+                            "values_revision": revision,
+                            "reviewed_at": approval["reviewed_at"],
+                        }
+                options = sorted(
+                    approved.items(),
+                    key=lambda item: item[1]["reviewed_at"] or "",
+                    reverse=True,
+                )
+                current = options[0][0] if options else None
+                requested = result or request.query_params.get("result")
+                selected = next(
+                    (
+                        key
+                        for key, option in options
+                        if requested in (key, option["result"])
+                    ),
+                    None,
+                )
+                chosen = selected or current
+                context.update(
+                    export_options=options,
+                    current_approved=current,
+                    chosen=chosen,
+                    nav_result=approved[chosen]["result"] if chosen else None,
+                )
+                if requested and selected is None and not error:
+                    context["error"] = "Choose an approved result set."
             else:
                 reports = workflow.result_sets(directory)
                 if result is None:
@@ -484,13 +526,25 @@ def create_app(
                     + str(report.get("error", ""))
                 )
             return RedirectResponse(f"/sessions/{sid}/values?result={nonce}", 303)
-        chosen = workflow.choose_result(directory, reports, form.get("result"))
+        requested = form.get("result")
+        values_revision = None
+        if action == "download" and requested:
+            requested, separator, revision = requested.partition(":")
+            if separator:
+                if (
+                    not workflow.ID.fullmatch(requested)
+                    or not revision.isascii()
+                    or not revision.isdecimal()
+                ):
+                    raise ValueError("Choose an approved result set.")
+                values_revision = int(revision)
+        chosen = workflow.choose_result(directory, reports, requested)
         if chosen is None:
             raise ValueError("Extract values before reviewing or exporting.")
         extraction = directory / "extractions" / chosen
         if action == "download":
             return Response(
-                export_bundle(directory, extraction),
+                export_bundle(directory, extraction, values_revision=values_revision),
                 media_type="application/zip",
                 headers={
                     "Content-Disposition": f"attachment; filename*=UTF-8''{quote(session_name(directory) + '.zip')}",

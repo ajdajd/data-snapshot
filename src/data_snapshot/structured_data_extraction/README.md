@@ -45,10 +45,11 @@ They are not registered domain DSDs or harmonized international codes. Output
 with unknown context, missing values or estimates can still be reviewed and
 serialized; successful serialization does not prove numerical correctness.
 
-`export_bundle(session_dir, extraction_dir)` gates export on the current accepted
-model and approved data. `validate_bundle(zip_bytes)` independently verifies file
-hashes, source identity, official schemas, local references and decoded records
-against the bundled review record, without a model call or original workspace.
+`export_bundle(session_dir, extraction_dir)` exports reviewed data for the current
+accepted model. Pass `values_revision` to select a recorded approval and the
+accepted model pinned to that extraction. `validate_bundle(zip_bytes)` independently
+verifies file hashes, source identity, official schemas, local references and decoded
+records against the bundled review record, without a model call or original workspace.
 
 ## Snapshot model proposal and acceptance
 
