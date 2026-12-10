@@ -1,5 +1,6 @@
 ---
 title: Data Snapshot Reviewer
+short_description: Extract, review, and export structured data from snapshots.
 emoji: 📊
 colorFrom: blue
 colorTo: indigo
