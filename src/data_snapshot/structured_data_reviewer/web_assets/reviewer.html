@@ -180,9 +180,15 @@
               {{ paid_status() }}<span class="muted" id="feedback-status" role="status"></span>
             </div>
           </form>
-          {% if state.turns %}<details><summary>Review history</summary><ol class="turns">
-            {% for turn in state.turns | reverse %}<li><strong>{{ turn.status | capitalize }}</strong>{% for answer in turn.feedback.answers %}<p>{{ answer.question }} · {{ answer.answer or 'Keep unknown' }}</p>{% endfor %}{% if turn.feedback.comments %}<p>{{ turn.feedback.comments }}</p>{% endif %}</li>{% endfor %}
-          </ol></details>{% endif %}
+          {% if state.turns %}<details><summary>Review history</summary><ul class="turns">
+            {% for turn in state.turns | reverse %}
+            <li>
+              <strong>{{ 'Initial proposed data model' if turn.status == 'applied' and turn.base_sha256 is none else turn.status | capitalize }}</strong>
+              {% for answer in turn.feedback.answers %}<p>{{ answer.question }} · {{ answer.answer or 'Keep unknown' }}</p>{% endfor %}
+              {% if turn.feedback.comments %}<p>{{ turn.feedback.comments }}</p>{% endif %}
+            </li>
+            {% endfor %}
+          </ul></details>{% endif %}
           {% if model %}
             <details {% if posted.get('action') == 'save-model' %}open{% endif %}><summary>Advanced editing</summary>
               <form method="post" class="stack" id="model-editor" data-draft {% if posted.get('action') == 'save-model' %}data-unsaved{% endif %}>

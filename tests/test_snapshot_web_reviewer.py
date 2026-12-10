@@ -174,6 +174,8 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             comparison, "apply", proposal=hidden(comparison, "proposal")
         )
         assert "Draft · Revision 2" in applied.text
+        assert applied.text.count("<strong>Initial proposed data model</strong>") == 1
+        assert "<strong>Applied</strong>" in applied.text
         assert load_session(directory).accepted_revision is None
         direct = {
             field["name"]: field["value"] if field["value"] is not None else ""
@@ -397,4 +399,6 @@ def test_failed_generation_opens_saved_snapshot(tmp_path, monkeypatch):
         )
         assert response.url.path.endswith("/model")
         assert "The last request failed" in response.text
+        assert "<strong>Failed</strong>" in response.text
+        assert "Initial proposed data model" not in response.text
         assert "A submitted review request" not in response.text
