@@ -38,6 +38,18 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                     evidence["basis"] = "image"
     revised = copy.deepcopy(model)
     revised["title"] = "Labor income and remittances"
+    revised["questions"].append(
+        {
+            **revised["questions"][0],
+            "id": "question_time_basis",
+            "question": "What period do these amounts represent?",
+            "answer": "Monthly amounts.",
+            "resolution": "source",
+            "evidence": [
+                {"basis": "image", "text": "Monthly labor income", "location": "Title"}
+            ],
+        }
+    )
     responses = iter(
         [
             {
@@ -127,6 +139,42 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         proposal = browser.post("/", data=generate)
         assert proposal.status_code == 200, proposal.text
         assert "Draft · Revision 1" in proposal.text and len(calls) == 1
+        assert (
+            proposal.text.index("What will be extracted")
+            < proposal.text.index("Latest response")
+            < proposal.text.index("Other comments")
+        )
+        llm_review = re.search(
+            r'<section [^>]+aria-labelledby="llm-review-title">(.*?)</section>',
+            proposal.text,
+            re.DOTALL,
+        )[1]
+        assert all(
+            label in llm_review
+            for label in (
+                "Review with LLM",
+                "Latest response",
+                "Other comments",
+                "Submit feedback",
+            )
+        )
+        assert "Accept data model" not in llm_review
+        assert (
+            proposal.text.index("Draft · Revision 1")
+            < proposal.text.index('data-dialog="revision-history"')
+            < proposal.text.index("What will be extracted")
+            < proposal.text.index("How the groups relate")
+            < proposal.text.index("Review with LLM")
+            < proposal.text.index(">Advanced editor<")
+        )
+        assert (
+            '<dialog id="revision-history" aria-labelledby="revision-history-title">'
+            in proposal.text
+        )
+        assert "Recorded answers" not in llm_review
+        assert model["components"][0]["results"][0]["meaning"] in proposal.text
+        assert "What each part means" not in proposal.text
+        assert 'id="model-editor"' not in proposal.text
         browser.post("/", data=generate)
         assert len(calls) == 1
         model_url = proposal.url.path
@@ -146,7 +194,7 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
         def model_post(page, action, **extra):
             return browser.post(
-                model_url,
+                page.url,
                 data={
                     "csrf": csrf,
                     "action": action,
@@ -169,13 +217,27 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             "Changes to review" in comparison.text
             and "Updated the title" in comparison.text
         )
+        assert (
+            comparison.text.index("Changes to review")
+            < comparison.text.index("Use revised draft")
+            < comparison.text.index("What will be extracted")
+        )
         assert len(calls) == 2
         applied = model_post(
             comparison, "apply", proposal=hidden(comparison, "proposal")
         )
         assert "Draft · Revision 2" in applied.text
-        assert applied.text.count("<strong>Initial proposed data model</strong>") == 1
-        assert "<strong>Applied</strong>" in applied.text
+        assert applied.text.count("Initial proposed data model") == 1
+        assert "Applied LLM proposal" in applied.text
+        assert re.findall(r"<strong>Revision (\d+)</strong>", applied.text) == [
+            "2",
+            "1",
+        ]
+        llm_review = applied.text.split('aria-labelledby="llm-review-title">', 1)[
+            1
+        ].split("</section>", 1)[0]
+        assert "<summary>Recorded answers</summary>" in llm_review
+        assert "Monthly amounts." in llm_review
         assert load_session(directory).accepted_revision is None
         direct = {
             field["name"]: field["value"] if field["value"] is not None else ""
@@ -184,14 +246,47 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             ).values()
             for field in fields
         }
-        direct["model:title"] = "Reviewed labor income"
-        applied = model_post(applied, "save-model", **direct)
-        assert "Draft · Revision 3" in applied.text
+        edit_url = model_url + "?edit=1"
+        assert f'href="{edit_url}">Advanced editor</a>' in applied.text
+        editor = browser.get(edit_url)
+        assert "<h1>Advanced editor</h1>" in editor.text
+        assert "Source snapshot" in editor.text
+        assert 'id="model-editor"' in editor.text
+        assert 'id="feedback"' not in editor.text
+        assert 'data-dialog="revision-history"' in editor.text
+        assert editor.text.count("<strong>Revision 2</strong>") == 1
+        assert '<th scope="col">Before</th>' in editor.text
+        assert f'data-discard href="{model_url}">Cancel editing</a>' in editor.text
+
+        invalid_fields = {**direct, "model:contexts/0/evidence": "invalid json"}
+        invalid = model_post(editor, "save-model", **invalid_fields)
+        assert invalid.status_code == 400
         assert (
-            "Review history" in applied.text and "Revision history" not in applied.text
+            'id="model-editor"' in invalid.text
+            and "invalid json</textarea>" in invalid.text
         )
-        values = model_post(applied, "accept")
+
+        direct["model:title"] = "Reviewed labor income"
+        applied = model_post(invalid, "save-model", **direct)
+        assert applied.url.path == model_url and not applied.url.query
+        assert "Draft · Revision 3" in applied.text
+        history = applied.text.split('<dialog id="revision-history"', 1)[1].split(
+            "</dialog>", 1
+        )[0]
+        assert re.findall(r"<strong>Revision (\d+)</strong>", history) == [
+            "3",
+            "2",
+            "1",
+        ]
+        assert "Direct edit" in history and "Applied LLM proposal" in history
+        assert (
+            "<td>Labor income and remittances</td><td>Reviewed labor income</td>"
+            in history
+        )
+        assert "LLM feedback history" in history and "Use a shorter title" in history
+        values = model_post(applied, "accept", reviewer="Recorded reviewer")
         assert values.url.path == base + "/values"
+        assert "Accepted by Recorded reviewer" in browser.get(model_url).text
         extract = {
             "csrf": csrf,
             "action": "extract",
@@ -252,11 +347,10 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         edits.update(action="approve-values", values_revision="2")
         approved = browser.post(base + "/values", data=edits)
         assert approved.url.path == base + "/export"
-        assert f'href="{input_url}&amp;result={result}"' in approved.text
-        input_page = browser.get(f"{input_url}&result={result}")
+        assert f'href="{input_url}"' in approved.text
+        input_page = browser.get(input_url)
         for stage in web.STAGES:
-            suffix = "" if stage == "export" else f"?result={result}"
-            assert f'href="{base}/{stage}{suffix}"' in input_page.text
+            assert f'href="{base}/{stage}"' in input_page.text
         export = browser.get(base + "/export")
         assert (
             f'<option value="{result}:2" selected>Current approved · Model revision 3 · Values revision 2'
@@ -329,6 +423,10 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                 == revision
             )
             previous_results.add(fresh_result)
+            values_from_old_link = browser.get(f"{base}/values?result={result}")
+            assert hidden(values_from_old_link, "result") == fresh_result
+            assert '<select name="result">' not in values_from_old_link.text
+            assert 'id="value-group"' in values_from_old_link.text
             assert (
                 f'<option value="{fresh_result}:1" '
                 not in browser.get(base + "/export").text
@@ -400,5 +498,6 @@ def test_failed_generation_opens_saved_snapshot(tmp_path, monkeypatch):
         assert response.url.path.endswith("/model")
         assert "The last request failed" in response.text
         assert "<strong>Failed</strong>" in response.text
+        assert "No saved revisions yet." in response.text
         assert "Initial proposed data model" not in response.text
         assert "A submitted review request" not in response.text

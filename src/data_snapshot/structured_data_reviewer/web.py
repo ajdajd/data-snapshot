@@ -151,7 +151,6 @@ def create_app(
         if stage == "input":
             active = request.query_params.get("session")
             sid = active if active in saved else None
-        nav_result = request.query_params.get("result", "")
         total, charges, block = workflow.request_history(ledger, saved)
         token = csrf_cookie(request) or uuid.uuid4().hex
         selected = paid_selected(request)
@@ -159,9 +158,6 @@ def create_app(
         context = {
             "stage": stage,
             "sid": sid,
-            "nav_result": (
-                nav_result if sid and workflow.ID.fullmatch(nav_result) else None
-            ),
             "stages": STAGES,
             "examples": EXAMPLES,
             "docling": have_docling,
@@ -213,8 +209,19 @@ def create_app(
                     else None
                 )
                 model = review["model"]
+                editing = model is not None and (
+                    request.query_params.get("edit") == "1"
+                    or bool(posted and posted.get("action") == "save-model")
+                )
                 context.update(
                     **review,
+                    editing=editing,
+                    revision_changes={
+                        after.number: model_changes(before.model, after.model)
+                        for before, after in zip(
+                            session.revisions, session.revisions[1:]
+                        )
+                    },
                     latest=latest,
                     latest_response=latest_response,
                     latest_error=latest_error,
@@ -222,7 +229,7 @@ def create_app(
                     changes=(
                         model_changes(model, suggestion) if model and suggestion else []
                     ),
-                    editor=model_fields(model) if model else {},
+                    editor=model_fields(model) if editing else {},
                 )
             elif stage == "export":
                 approved = {}
@@ -261,14 +268,11 @@ def create_app(
                     export_options=options,
                     current_approved=current,
                     chosen=chosen,
-                    nav_result=approved[chosen]["result"] if chosen else None,
                 )
                 if requested and selected is None and not error:
                     context["error"] = "Choose an approved result set."
             else:
                 reports = workflow.result_sets(directory)
-                if result is None:
-                    result = request.query_params.get("result")
                 try:
                     chosen = workflow.choose_result(directory, reports, result)
                 except ValueError as issue:
@@ -290,15 +294,9 @@ def create_app(
                 ):
                     context["posted"] = {}
                 context.update(
-                    reports=[
-                        (key, report)
-                        for key, report in reports.items()
-                        if report["status"] in RESULT_STATUSES
-                    ],
                     values=values,
                     matches=matches,
                     chosen=chosen,
-                    nav_result=chosen,
                     methods=workflow.METHODS,
                     groups=workflow.value_groups(values) if matches else [],
                     last_extraction=next(iter(reports.values()), None),
@@ -507,10 +505,8 @@ def create_app(
                 raise ValueError(
                     "Accept the current data model before extracting values."
                 )
-            if existing := workflow.current_extraction(directory, reports):
-                return RedirectResponse(
-                    f"/sessions/{sid}/values?result={existing}", 303
-                )
+            if workflow.current_extraction(directory, reports):
+                return RedirectResponse(f"/sessions/{sid}/values", 303)
             require_paid(request)
             report = run_accepted_extraction(
                 directory,
@@ -525,7 +521,7 @@ def create_app(
                     "Extraction did not produce a current result set. "
                     + str(report.get("error", ""))
                 )
-            return RedirectResponse(f"/sessions/{sid}/values?result={nonce}", 303)
+            return RedirectResponse(f"/sessions/{sid}/values", 303)
         requested = form.get("result")
         values_revision = None
         if action == "download" and requested:
@@ -572,8 +568,9 @@ def create_app(
             reviewer,
             reviewed=action == "approve-values",
         )
-        stage = "export" if action == "approve-values" else "values"
-        return RedirectResponse(f"/sessions/{sid}/{stage}?result={chosen}", 303)
+        if action == "approve-values":
+            return RedirectResponse(f"/sessions/{sid}/export?result={chosen}", 303)
+        return RedirectResponse(f"/sessions/{sid}/values", 303)
 
     def mutate(request: Request, sid: str, stage: str, form: Any):
         with lock:

@@ -10,50 +10,78 @@
 {% macro request_progress(label) %}
   <span class="request-progress" role="status" hidden><span class="spinner" aria-hidden="true"></span>{{ label }}</span>
 {% endmacro %}
-{% macro meaning(model) %}
-  <h2>What will be extracted</h2>
-  {% for component in model.components %}
-    <section class="meaning">
-      <h3>{{ component.name }}</h3>
-      <p>{{ component.one_result_means }}</p>
-      {% for field in component.fields %}
-        <p><strong>{{ field.name }}</strong><br>{% for category in field.categories %}{{ label(category) }}{% if not loop.last %}, {% endif %}{% else %}Source text{% endfor %}</p>
+{% macro change_table(changes, before, after) %}
+  <div class="table-wrap"><table>
+    <thead><tr><th scope="col">Item</th><th scope="col">{{ before }}</th><th scope="col">{{ after }}</th></tr></thead>
+    <tbody>
+      {% for change in changes %}
+      <tr><td>{{ change['Changed item'] }}</td><td>{{ change['Current draft'] }}</td><td>{{ change['Proposed revision'] }}</td></tr>
       {% endfor %}
-      <p><strong>Values</strong><br>{{ component.results | map(attribute='name') | join(', ') }}</p>
-      <p><strong>Extraction method</strong><br>{{ 'Copy written values only. Missing values stay blank.' if component.extraction_policy == 'printed_only' else 'Use written values and allow approximate readings. Estimates are marked.' }}</p>
-      {% for context in model.contexts %}
-        {% set scopes = context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}
-        {% if scopes %}
-          <p><strong>{{ context.name }}</strong><br>{{ context.value or ('Not applicable' if context.status == 'not_applicable' else 'Unknown') }}{% if context.status == 'interpretation' %} · Needs confirmation{% endif %}
-          {% for scope in scopes %}<br><small>Applies to {{ scope_label(model, scope) }}</small>{% endfor %}</p>
-        {% endif %}
+    </tbody>
+  </table></div>
+{% endmacro %}
+{% macro model_summary(model) %}
+  <section class="stack" aria-labelledby="model-summary-title">
+    <h2 id="model-summary-title">What will be extracted</h2>
+    <div class="meaning model-summary">
+      {% for component in model.components %}
+      <section class="model-component">
+        <header>
+          <h3>{{ component.name }}</h3>
+          <p>{{ component.one_result_means }}</p>
+        </header>
+        <dl class="model-parts">
+          {% for field in component.fields %}
+          <div>
+            <dt>{{ field.name }}</dt>
+            <dd>{% for category in field.categories %}{{ label(category) }}{% if not loop.last %}, {% endif %}{% else %}Source text{% endfor %}</dd>
+            <dd class="model-detail">{{ field.meaning }}</dd>
+          </div>
+          {% endfor %}
+          <div>
+            <dt>Values</dt>
+            <dd>
+              <ul class="model-results">
+                {% for result in component.results %}
+                <li>
+                  <strong>{{ result.name }}</strong> <span class="model-detail">{{ result.value_type | capitalize }}</span>
+                  <p class="model-detail">{{ result.meaning }}</p>
+                </li>
+                {% endfor %}
+              </ul>
+            </dd>
+          </div>
+          <div>
+            <dt>Extraction method</dt>
+            <dd>{{ 'Copy written values only. Missing values stay blank.' if component.extraction_policy == 'printed_only' else 'Use written values and allow approximate readings. Estimates are marked.' }}</dd>
+          </div>
+          {% for context in model.contexts %}
+            {% set scopes = context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}
+            {% if scopes %}
+            <div>
+              <dt>{{ context.name }}</dt>
+              <dd>{{ context.value or ('Not applicable' if context.status == 'not_applicable' else 'Unknown') }}{% if context.status == 'interpretation' %} <span class="status">Needs confirmation</span>{% endif %}</dd>
+              <dd class="model-detail">{{ context.meaning }}</dd>
+              {% for scope in scopes %}<dd class="model-detail">Applies to {{ scope_label(model, scope) }}</dd>{% endfor %}
+            </div>
+            {% endif %}
+          {% endfor %}
+        </dl>
+      </section>
       {% endfor %}
-      <details><summary>What each part means</summary>
-        <dl>{% for field in component.fields %}<dt>{{ field.name }}</dt><dd>{{ field.meaning }}</dd>{% endfor %}
-        {% for result in component.results %}<dt>{{ result.name }}</dt><dd>{{ result.meaning }} · {{ result.value_type }}</dd>{% endfor %}
-        {% for context in model.contexts %}{% if context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}<dt>{{ context.name }}</dt><dd>{{ context.meaning }}</dd>{% endif %}{% endfor %}</dl>
+      {% if model.relationships %}
+      <details class="model-reference">
+        <summary>How the groups relate</summary>
+        {% for relation in model.relationships %}
+        <p><strong>{{ reference_label(model, relation.from_ref) }} → {{ reference_label(model, relation.to_ref) }}</strong><br>
+          {{ relation.description }}{% if relation.status == 'interpretation' %} · Needs confirmation{% endif %}</p>
+        {% endfor %}
       </details>
-    </section>
-  {% endfor %}
-  {% if model.relationships %}
-    <details><summary>How the groups relate</summary>
-    {% for relation in model.relationships %}<p><strong>{{ reference_label(model, relation.from_ref) }} → {{ reference_label(model, relation.to_ref) }}</strong><br>{{ relation.description }}{% if relation.status == 'interpretation' %} · Needs confirmation{% endif %}</p>{% endfor %}
-    </details>
-  {% endif %}
-  {% set answered = model.questions | rejectattr('resolution', 'equalto', 'unresolved') | list %}
-  {% if answered %}<details><summary>Recorded answers</summary>{% for question in answered %}<p><strong>{{ question.question }}</strong><br>{{ question.answer }}</p>{% endfor %}</details>{% endif %}
+      {% endif %}
+    </div>
+  </section>
 {% endmacro %}
-{% macro result_selector() %}
-  {% if reports | length > 1 %}
-    <form method="get" class="row" data-guard>
-      <label>Saved result set <select name="result">
-      {% for key, report in reports %}<option value="{{ key }}" {% if key == chosen %}selected{% endif %}>{{ report.status | capitalize }} · Data model revision {{ report.model_revision }} · {{ loop.index }}</option>{% endfor %}
-      </select></label>
-      <button>Open result set</button>
-    </form>
-  {% endif %}
-{% endmacro %}
-{% set input_url = ('/?session=' ~ sid ~ ('&result=' ~ nav_result if nav_result else '')) if sid else '/' %}
+{% set input_url = ('/?session=' ~ sid) if sid else '/' %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -69,7 +97,7 @@
     <nav aria-label="Review stages"><ol>
       <li><a href="{{ input_url }}" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
       {% for key, title in stages.items() %}<li>
-      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}{% if nav_result and (key != 'export' or stage == 'export') %}?result={{ nav_result }}{% endif %}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
+      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
       {% else %}<span>{{ title }}</span>{% endif %}
       </li>{% endfor %}
     </ol></nav>
@@ -131,7 +159,7 @@
       <div class="row spread identity">
         <form method="post" class="row">
           {{ fields() }}
-          {% if nav_result %}<input type="hidden" name="result" value="{{ nav_result }}">{% endif %}
+          {% if stage == 'export' and chosen %}<input type="hidden" name="result" value="{{ chosen }}">{% endif %}
           <label class="session-name">Session name<input name="name" value="{{ name }}" maxlength="180" required></label>
           <button name="action" value="rename">Save name</button>
         </form>
@@ -145,68 +173,164 @@
         </aside>
         <section class="panel stack">
         {% if stage == 'model' %}
-          <div class="row spread"><h1>Review the data model</h1>{% if model %}<span class="status">{{ 'Accepted' if session.accepted_revision else 'Draft' }} · Revision {{ session.revisions | length }}</span>{% endif %}</div>
-          {% if latest_response %}<section><h2>Latest response</h2><p class="preserve">{{ latest_response.explanation }}</p></section>{% endif %}
-          {% if model %}{{ meaning(model) }}{% else %}<p>The snapshot is saved. Generate a data model to start review.</p>{% endif %}
-          {% if pending and pending.status == 'submitted' %}<p class="alert">A request is still marked submitted. Refresh to check for a saved result.</p>{% endif %}
-          {% if latest and latest.status == 'failed' %}<p class="alert">The last request failed. Your feedback is saved. Submitting again makes a new request.{% if latest_error %} {{ latest_error }}{% endif %}</p>{% endif %}
-          {% if suggestion and model %}
-            <section><h2>Changes to review</h2>
-            {% if changes %}<div class="table-wrap"><table><thead><tr><th>Item</th><th>Current</th><th>Proposed</th></tr></thead>
-            <tbody>{% for change in changes %}<tr><td>{{ change['Changed item'] }}</td><td>{{ change['Current draft'] }}</td><td>{{ change['Proposed revision'] }}</td></tr>{% endfor %}</tbody></table></div>
-            {% else %}<p>No changes to the displayed meanings or answers.</p>{% endif %}
-            </section>
-          {% elif suggestion %}{{ meaning(suggestion) }}{% endif %}
-          <form method="post" id="feedback" class="stack" data-draft>
-            {{ fields(session.revisions | length, state.version) }}
-            {% if suggestion %}
-              <input type="hidden" name="proposal" value="{{ pending.id }}">
-              <div class="row"><button name="action" value="apply" class="primary" {% if base != pending.base_sha256 %}disabled{% endif %}>Use revised draft</button><button name="action" value="keep">Keep current draft</button></div>
-            {% endif %}
-            {% if questions %}<h2>Review decisions</h2>{% endif %}
-            {% for question in questions %}
-              <fieldset class="meaning" {% if pending %}disabled{% endif %}>
-                <legend>{{ question.question }}</legend>
-                {% for scope in question.applies_to %}<p class="muted">{{ scope_label(model, scope) }}</p>{% endfor %}
-                <label>Your answer<textarea name="answer:{{ question.id }}" rows="2">{{ draft.answers.get(question.id, '') }}</textarea></label>
-                <label class="inline"><input type="checkbox" name="unknown:{{ question.id }}" {% if question.id in draft.unknown %}checked{% endif %}>Keep unknown</label>
-              </fieldset>
-            {% endfor %}
-            <label>Other comments<textarea name="comments" rows="3">{{ draft.comments }}</textarea></label>
-            <div class="row">
-              <button name="action" value="feedback" data-paid-ready="{{ 'false' if pending else 'true' }}" data-loading {% if pending %}data-paid-pending{% endif %} {% if paid_error or pending %}disabled{% endif %}>{{ 'Submit feedback' if model else 'Generate data model' }}</button>
-              {{ request_progress('Submitting feedback…' if model else 'Generating…') }}
-              {% if model %}<button name="action" value="accept" class="primary" {% if pending %}disabled{% endif %}>Accept data model</button>{% endif %}
-              {{ paid_status() }}<span class="muted" id="feedback-status" role="status"></span>
+          {% set model_url = '/sessions/' ~ sid ~ '/model' %}
+          {% set show_history = session.revisions or state.turns %}
+          <div class="row spread">
+            <h1>{{ 'Advanced editor' if editing else 'Review the data model' }}</h1>
+            {% if model or show_history %}
+            <div class="row revision-controls">
+              {% if model %}<span class="status">{{ 'Accepted' if session.accepted_revision else 'Draft' }} · Revision {{ session.revisions | length }}</span>{% endif %}
+              {% if show_history %}
+              <button type="button" class="revision-history-button" data-dialog="revision-history" aria-haspopup="dialog" aria-label="Revision history" title="Revision history">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 1 1 2.64 6.36M3 5v7h7M12 7v5l3 2"/>
+                </svg>
+              </button>
+              {% endif %}
             </div>
-          </form>
-          {% if state.turns %}<details><summary>Review history</summary><ul class="turns">
-            {% for turn in state.turns | reverse %}
-            <li>
-              <strong>{{ 'Initial proposed data model' if turn.status == 'applied' and turn.base_sha256 is none else turn.status | capitalize }}</strong>
-              {% for answer in turn.feedback.answers %}<p>{{ answer.question }} · {{ answer.answer or 'Keep unknown' }}</p>{% endfor %}
-              {% if turn.feedback.comments %}<p>{{ turn.feedback.comments }}</p>{% endif %}
-            </li>
-            {% endfor %}
-          </ul></details>{% endif %}
-          {% if model %}
-            <details {% if posted.get('action') == 'save-model' %}open{% endif %}><summary>Advanced editing</summary>
-              <form method="post" class="stack" id="model-editor" data-draft {% if posted.get('action') == 'save-model' %}data-unsaved{% endif %}>
-                {{ fields(session.revisions | length, state.version) }}
-                {% for group, inputs in editor.items() %}<details><summary>{{ group }}</summary>
-                  <div class="stack editor-fields">{% for field in inputs %}
-                    {% set current = posted.get(field.name, field.value) %}
-                    <label>{{ field.label }}
-                      {% if field.options %}<select name="{{ field.name }}">{% for value, title in field.options %}<option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ title }}</option>{% endfor %}</select>
-                      {% elif field.structured %}<textarea name="{{ field.name }}" rows="4" class="code" required>{{ current }}</textarea>
-                      {% else %}<input name="{{ field.name }}" value="{{ current if current is not none else '' }}" {% if not field.optional %}required{% endif %}>
-                      {% endif %}
-                    </label>
-                  {% endfor %}</div>
-                </details>{% endfor %}
-                <div class="row"><button name="action" value="save-model" class="primary" {% if pending %}disabled{% endif %}>Save data model draft</button><a class="button" data-discard href="/sessions/{{ sid }}/model">Discard unsaved data model changes</a></div>
-              </form>
-            </details>
+            {% endif %}
+          </div>
+
+          {% if show_history %}
+          <dialog id="revision-history" aria-labelledby="revision-history-title">
+            <div class="row spread">
+              <h2 id="revision-history-title">Revision history</h2>
+              <form method="dialog"><button>Close</button></form>
+            </div>
+            <div class="revision-history-body" tabindex="0" role="region" aria-label="History entries">
+              {% if session.revisions %}
+              <ul class="model-revisions" aria-label="Saved revisions, newest first">
+                {% for revision in session.revisions | reverse %}
+                <li>
+                  <p>
+                    <strong>Revision {{ revision.number }}</strong>&nbsp;·
+                    {% if revision.number == 1 %}{{ 'Initial proposed data model' if revision.origin == 'model' else 'Initial data model' }}
+                    {% else %}{{ 'Applied LLM proposal' if revision.origin == 'model' else 'Direct edit' }}{% endif %}
+                  </p>
+                  <p class="model-detail">Saved by {{ revision.author }}{% for acceptance in session.acceptances if acceptance.revision == revision.number %}&nbsp;· Accepted by {{ acceptance.reviewer }}{% endfor %}</p>
+                  {% if revision_changes.get(revision.number) %}
+                  <details>
+                    <summary>Show changes</summary>
+                    {{ change_table(revision_changes[revision.number], 'Before', 'After') }}
+                  </details>
+                  {% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+              {% else %}<p>No saved revisions yet.</p>{% endif %}
+              {% if state.turns %}
+              <details class="model-reference">
+                <summary>LLM feedback history</summary>
+                <ul class="review-turns">
+                  {% for turn in state.turns | reverse %}
+                  <li>
+                    <strong>{{ turn.status | capitalize }}</strong>
+                    {% for answer in turn.feedback.answers %}<p>{{ answer.question }} · {{ answer.answer or 'Keep unknown' }}</p>{% endfor %}
+                    {% if turn.feedback.comments %}<p>{{ turn.feedback.comments }}</p>{% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% endif %}
+            </div>
+          </dialog>
+          {% endif %}
+
+          {% if editing %}
+            <form method="post" class="stack" id="model-editor" data-draft {% if posted.get('action') == 'save-model' %}data-unsaved{% endif %}>
+              {{ fields(session.revisions | length, state.version) }}
+              {% if pending %}<p class="alert">Decide whether to use the suggested revision before saving direct edits.</p>{% endif %}
+              {% for group, inputs in editor.items() %}
+              <details class="editor-group" {% if loop.first %}open{% endif %}>
+                <summary>{{ group }}</summary>
+                <div class="stack editor-fields">{% for field in inputs %}
+                  {% set current = posted.get(field.name, field.value) %}
+                  <label>{{ field.label }}
+                    {% if field.options %}<select name="{{ field.name }}">{% for value, title in field.options %}<option value="{{ value }}" {% if value == current %}selected{% endif %}>{{ title }}</option>{% endfor %}</select>
+                    {% elif field.structured %}<textarea name="{{ field.name }}" rows="4" class="code" required>{{ current }}</textarea>
+                    {% else %}<input name="{{ field.name }}" value="{{ current if current is not none else '' }}" {% if not field.optional %}required{% endif %}>{% endif %}
+                  </label>
+                {% endfor %}</div>
+              </details>
+              {% endfor %}
+              <div class="row">
+                <button name="action" value="save-model" class="primary" {% if pending %}disabled{% endif %}>Save data model draft</button>
+                <a class="button" data-discard href="{{ model_url }}">Cancel editing</a>
+              </div>
+            </form>
+          {% else %}
+            {% if pending and pending.status == 'submitted' %}<p class="alert">A request is still marked submitted. Refresh to check for a saved result.</p>{% endif %}
+            {% if latest and latest.status == 'failed' %}<p class="alert">The last request failed. Your feedback is saved. Submitting again makes a new request.{% if latest_error %} {{ latest_error }}{% endif %}</p>{% endif %}
+
+            <form method="post" id="feedback" class="stack" data-draft>
+              {{ fields(session.revisions | length, state.version) }}
+              {% if suggestion %}
+              <section class="proposal-review stack">
+                <div class="row spread">
+                  <h2>Changes to review</h2>
+                  <div class="row">
+                    <input type="hidden" name="proposal" value="{{ pending.id }}">
+                    <button name="action" value="apply" class="primary" {% if base != pending.base_sha256 %}disabled{% endif %}>Use revised draft</button>
+                    <button name="action" value="keep">Keep current draft</button>
+                  </div>
+                </div>
+                {% if latest_response %}<p class="preserve">{{ latest_response.explanation }}</p>{% endif %}
+                {% if model %}
+                  {% if changes %}
+                  {{ change_table(changes, 'Current', 'Proposed') }}
+                  {% else %}<p>No changes to the displayed meanings or answers.</p>{% endif %}
+                {% else %}{{ model_summary(suggestion) }}{% endif %}
+              </section>
+              {% endif %}
+
+              {% if model %}{{ model_summary(model) }}
+              {% elif not suggestion %}<p>The snapshot is saved. Generate a data model to start review.</p>{% endif %}
+
+              <section class="stack" aria-labelledby="llm-review-title">
+                <h2 id="llm-review-title">Review with LLM</h2>
+                <div class="meaning llm-review">
+                  {% if latest_response and not suggestion %}
+                  <div class="model-response">
+                    <h3>Latest response</h3>
+                    <p class="preserve">{{ latest_response.explanation }}</p>
+                  </div>
+                  {% endif %}
+                  {% if questions %}<h3>Review decisions</h3>{% endif %}
+                  {% for question in questions %}
+                    <fieldset class="meaning" {% if pending %}disabled{% endif %}>
+                      <legend>{{ question.question }}</legend>
+                      {% for scope in question.applies_to %}<p class="muted">{{ scope_label(model, scope) }}</p>{% endfor %}
+                      <label>Your answer<textarea name="answer:{{ question.id }}" rows="2">{{ draft.answers.get(question.id, '') }}</textarea></label>
+                      <label class="inline"><input type="checkbox" name="unknown:{{ question.id }}" {% if question.id in draft.unknown %}checked{% endif %}>Keep unknown</label>
+                    </fieldset>
+                  {% endfor %}
+                  <label>Other comments<textarea name="comments" rows="3">{{ draft.comments }}</textarea></label>
+                  <div class="row">
+                    <div class="row" {% if pending %}hidden{% endif %}>
+                      <button name="action" value="feedback" data-paid-ready="{{ 'false' if pending else 'true' }}" data-loading {% if pending %}data-paid-pending{% endif %} {% if paid_error or pending %}disabled{% endif %}>{{ 'Submit feedback' if model else 'Generate data model' }}</button>
+                      {{ request_progress('Submitting feedback…' if model else 'Generating…') }}
+                      {{ paid_status() }}
+                    </div>
+                    <span class="muted" id="feedback-status" role="status"></span>
+                  </div>
+                  {% set reference_model = model or suggestion %}
+                  {% set answered = reference_model.questions | rejectattr('resolution', 'equalto', 'unresolved') | list if reference_model else [] %}
+                  {% if answered %}
+                  <details class="model-reference">
+                    <summary>Recorded answers</summary>
+                    {% for question in answered %}<p><strong>{{ question.question }}</strong><br>{{ question.answer }}</p>{% endfor %}
+                  </details>
+                  {% endif %}
+                </div>
+              </section>
+              {% if model and not pending %}
+              <div class="row"><button name="action" value="accept" class="primary">Accept data model</button></div>
+              {% endif %}
+            </form>
+
+            {% if model %}
+            <div class="row"><a class="button" href="{{ model_url }}?edit=1">Advanced editor</a></div>
+            {% endif %}
           {% endif %}
         {% elif stage == 'values' %}
           <div class="row spread">
@@ -222,7 +346,6 @@
             </form>
           {% else %}<p><a href="/sessions/{{ sid }}/model">Accept the data model</a> before extracting values.</p>{% endif %}
           {% if last_extraction and last_extraction.status in ['failed', 'interrupted', 'prepared', 'requesting'] %}<p class="alert">The last extraction has no usable result. Its request artifacts remain saved.</p>{% endif %}
-          {{ result_selector() }}
           {% if matches %}
             {% if groups | length > 1 %}<div class="row"><label>Component and result <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
             <form method="post" id="values-editor" class="stack" data-draft {% if posted.get('action') in ['save-values', 'approve-values'] %}data-unsaved{% endif %} data-reviewed="{{ 'true' if values.review.reviewed_revision else 'false' }}">
@@ -262,7 +385,7 @@
               <p class="muted">Save reviewed data approves the whole result set, including the slices you aren’t viewing.</p>
               <p class="alert" id="value-validation" role="status" hidden>Check that every value has a method, supporting text or note, and a source location.</p>
               <div class="row"><button name="action" value="save-values" disabled>Save data draft</button><button name="action" value="approve-values" class="primary" {% if values.review.reviewed_revision %}disabled{% endif %}>Save reviewed data</button>
-              <a class="button" href="?result={{ chosen }}" data-discard>Discard unsaved data changes</a></div>
+              <a class="button" href="/sessions/{{ sid }}/values" data-discard>Discard unsaved data changes</a></div>
             </form>
           {% elif values %}<p class="alert">This result belongs to an earlier data model revision. Extract values for the current revision to continue.</p>{% endif %}
         {% else %}

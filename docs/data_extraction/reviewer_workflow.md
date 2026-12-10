@@ -36,9 +36,20 @@ running total and one line per request, with costs displayed to four decimal
 places. Pending charges retain their reservations and block further paid
 actions. The web reviewer listens on loopback for local use.
 
+**Data model** shows field and value definitions beside the proposed values and
+categories and includes relationships between groups. **Review with LLM**
+groups the latest response, review questions, comments and recorded answers.
+A pending revision appears above the model summary with the comparison and
+the decision buttons. Open **Revision history** from the clock icon beside the
+revision badge in the review view or Advanced editor to see model revisions
+from LLM proposals and direct edits, along with recorded acceptances.
+**Advanced editor** at the bottom opens an editing view beside the source
+snapshot. Saving there creates a draft and returns to review for acceptance.
+
 Each newly accepted data model revision requires a fresh extraction, even if
-its content matches an earlier accepted revision. **Save reviewed data** makes a
-values revision downloadable with the model revision it was extracted against.
+its content matches an earlier accepted revision. **Values** opens the result
+for the current model. **Save reviewed data** makes a values revision
+downloadable with the model revision it was extracted against.
 **Export → Saved result set** defaults to the most recently approved pair and
 includes earlier approved pairs. Draft revisions require approval before they
 appear in the dropdown.
