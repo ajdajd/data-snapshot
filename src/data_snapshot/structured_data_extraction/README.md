@@ -1,25 +1,23 @@
 # PNG structured data extraction prototype
 
 Research tooling for one PNG at a time, independent of metadata extraction and
-the metadata schema. The approved reviewer is on `main` as of 2026-12-08
-(commit `7531671`): optional Docling preprocessing, OpenRouter data model
-proposal/revision, explicit acceptance, value extraction/review and SDMX-JSON
-bundle export. The fixed-DSD and direct Docling mapping CLIs remain experimental
-baselines, separate from the current app workflow.
+the metadata schema. The Data Snapshot Reviewer on `main` supports optional
+Docling preprocessing, OpenRouter model proposals and revisions, explicit
+acceptance, value review, and SDMX-JSON bundle export. The fixed-DSD and direct
+Docling mapping CLIs remain experimental baselines.
 
 ## Interactive reviewer
 
 Use the [reviewer guide](../../../docs/data_extraction/reviewer_workflow.md) for
-canonical main-checkout setup/launch commands, the complete review journey,
-original demo PNGs, saved-session locations and export behavior. The `new-ux`
-worktree is no longer required to run the approved build. Local sessions and
-credentials are not moved by Git merges.
+main-checkout setup, the complete review workflow, saved-session locations,
+and deployment. The web reviewer includes input examples, an Advanced editor
+for model details and supporting evidence, and an Export selector for approved
+model and values revision pairs.
 
 The [working notebook](../../../docs/data_extraction/working_notebook.md) records
-current status, the 194-check promotion verification and remaining work. Dated
-experiments and historical launch commands are indexed there; their balances
-are not current spending totals. All live actions use the existing cumulative
-$5 journal, including when another checkout/workspace is selected.
+current status, verification, and dated experiments. Each deployment or local
+workspace uses its configured cumulative $5 journal. Reuse that journal when
+reopening the workspace and consult it for the live balance.
 
 ### Snapshot-specific SDMX encoding
 
@@ -267,9 +265,10 @@ for recovery behavior and the experiment record. No additional environment sync 
 
 ### Spending guardrail
 
-The user authorized a **$5 cumulative budget** for this workstream. Every live
-request shares `data/structured_data_trials/openrouter_spend.jsonl`. Its entries
-record the batch cost, running total, outstanding reservations and remaining funds.
+The CLI uses a **$5 cumulative budget** and defaults to
+`data/structured_data_trials/openrouter_spend.jsonl`. The web reviewer points
+to the journal configured for its workspace. Journal entries record the batch
+cost, running total, outstanding reservations, and remaining funds.
 `run.json` also records the spending summary. Use `--batch-id` to group calls into
 an experiment; its default is the output directory name. The journal uses a process
 lock and flushes reservations before any generation request.

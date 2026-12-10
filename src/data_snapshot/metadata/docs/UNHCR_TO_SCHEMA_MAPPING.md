@@ -207,5 +207,4 @@ The following schema elements have no source in the UNHCR metadata and are set t
 
 - [ReliefWeb](https://reliefweb.int)
 - [Schema Guide Chapter 5 - Documents](https://worldbank.github.io/schema-guide/chapter05.html)
-- [WDS mapping reference](./WDS_TO_SCHEMA_MAPPING.md)
 - [Implementation](../unhcr_to_schema.py)

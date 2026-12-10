@@ -1,59 +1,56 @@
 # Data Snapshot structured data extraction — working notebook
 
-Started: 2026-11-24. Current status: 2026-12-08 (Asia/Manila).
+Started: 2026-11-24. Current status: 2026-12-11 (Asia/Manila).
 This is the project status and findings index. Detailed development notes are
 preserved in the [research history](archive/research_notes_20261124_20261207.md).
 
 ## Current build
 
-The approved research MVP was promoted from `codex/new-ux` to local and GitHub
-`main` on 2026-12-08 at
-[`7531671`](https://github.com/ajdajd/data-snapshot/commit/75316713f464923dae5fd153adbe13bcd47e89b5).
-The main checkout is `/home/ajd/data-snapshot`. The original baseline remains at
-the local `v1` tag, commit `66319cf`; promotion did not create a new release tag.
+The FastAPI/Jinja **Data Snapshot Reviewer** is on `main` in
+`/home/ajd/data-snapshot`. The private Hugging Face deployment uses
+`ai4data/data-snapshot-reviewer`. Each Space release has a separate commit
+and carries its GitHub source commit in `SOURCE_BASE_COMMIT`.
 
-The complete workflow is **Input → Data model → Values → Export**. It accepts a
-PNG, optionally preprocesses it with Docling, proposes a snapshot-specific data
-model through OpenRouter, obtains explicit acceptance, extracts values, supports
-manual review/corrections, and downloads a validated SDMX-JSON bundle. Code is
-independent of metadata extraction. Demo feedback was positive.
+The workflow is **Input → Data model → Values → Export**. It accepts one PNG,
+supports optional Docling preprocessing, uses OpenRouter for model proposals
+and extraction, and saves explicit model and values approvals for SDMX-JSON
+download. It operates independently of metadata extraction.
 
-**Start here:** [reviewer launch and workflow](reviewer_workflow.md). That guide
-is the current source for environment setup, main-checkout launch commands,
-session locations, demo PNGs, review behavior and export contents. Use the
+Start with the [reviewer launch and workflow guide](reviewer_workflow.md). The
 [technical reference](../../src/data_snapshot/structured_data_extraction/README.md)
-for backend and CLI details. The isolated worktree commands in the archive are
-historical, not the normal launch path.
+covers backend and CLI details.
+
+The first Streamlit research MVP was promoted from `codex/new-ux` on 2026-12-08
+at [`7531671`](https://github.com/ajdajd/data-snapshot/commit/75316713f464923dae5fd153adbe13bcd47e89b5).
+The original baseline remains at local tag `v1` (commit `66319cf`).
 
 ## Implemented behavior
 
-- **Input:** upload is primary; Docling defaults off. Generate data model saves
-  the initial proposal as a draft. Session names are editable and appear in
-  resume choices and download filenames.
-- **Data model:** readable meanings, scopes and extraction method beside the
-  PNG; question-and-answer review plus Other comments; one explicit feedback
-  request; a changes-only current/proposed comparison; apply/keep decisions;
-  separate acceptance; Advanced editing at the end. Citations remain in artifacts
-  and validation but are omitted from the normal review page.
-- **Values:** successful extraction saves unreviewed Draft 1. Save data draft
-  enables for valid unsaved edits. Save reviewed data can approve unchanged,
-  unreviewed values and disables after approval until another edit. Amber Change
-  markers show original values for corrections, survive saves/resume and clear
-  on revert. They are display-only; editable cells themselves cannot be styled
-  by Streamlit. Original extraction values are retained separately.
-- **Export:** reviewed, current values only. The ZIP includes the PNG, SDMX
-  structure/data messages, review record and checksums. Unsaved edits and values
-  tied to an older data model block export. All review pages share panel geometry
-  and heading/border treatment.
-- **Spending:** the existing cumulative $5 budget and journal cover all paid
-  actions. Generation, feedback and extraction require explicit actions. Unknown
-  charges retain a reservation; there are no silent paid retries.
+- **Input** accepts an uploaded PNG or one of the three bundled examples. Docling
+  defaults off. Generation saves a model draft. Session names are editable and
+  appear in the resume list and export filenames.
+- **Data model** lets you review proposed meanings and scopes beside the source, submit
+  answers and comments together, and apply or keep a proposed revision before
+  accepting. **Advanced editor** includes editable supporting evidence.
+  **Revision history** shows saved model revisions and acceptances.
+- **Values** extracts against the current accepted model. Switch tables with
+  **Component** and scroll wide tables within their panel. Amber highlights and
+  **↺** identify and restore corrected values. **Save reviewed data** approves
+  the whole result set.
+- **Export** lists approved model and values revision pairs. The most
+  recently approved pair is selected by default. Earlier approvals remain
+  downloadable and carry their original reviewed model and values.
+- **Spending** covers explicit generation, feedback, and extraction requests.
+  The web reviewer uses the cumulative $5 ledger configured for its workspace.
+  Local web and hosted sessions each have their own ledger. The CLI default
+  belongs to the original research workflow. Pending charges retain a reservation.
 
-The canonical journal is
-`/home/ajd/data-snapshot/data/structured_data_trials/openrouter_spend.jsonl`.
-It is the source of truth for current spending. Experiment reports preserve their
-own dated balances; they are not a live account summary. Never reset the journal
-or start a second $5 allowance in another checkout.
+On 2026-12-11 the chart review uncovered an incorrect y-axis transcription in
+component and relationship evidence. The Advanced editor can now correct both
+entries directly, and the review prompt asks the LLM to propagate explicit
+transcription corrections. One live replay corrected both entries in its
+output and failed validation on a duplicate question. One fresh session
+applied the first feedback proposal with the correct spelling.
 
 ## Statistical model and SDMX decisions
 
@@ -93,26 +90,24 @@ numerical gold. Paths and fresh demo instructions are in the reviewer guide.
 
 ## Verification and remaining work
 
-Before promotion, **194 offline structured-data checks passed** in 111.20 seconds
-at `7531671`:
+Run the web reviewer, model review round, and SDMX export regression checks
+from the repository root. They use recorded or fake responses.
 
 ```bash
-cd /home/ajd/data-snapshot
-uv run --no-sync python -m pytest tests/test_snapshot*.py tests/test_structured_data*.py -q
+uv sync --locked --extra review_web --extra test
+uv run --no-sync python -m pytest tests/test_snapshot_web_reviewer.py \
+  tests/test_snapshot_review_round.py tests/test_snapshot_sdmx_export.py -q
 ```
 
-Coverage includes proposal/feedback validation, acceptance and revision guards,
-spending, initial value drafts, changed-value markers, resume, correction/approval
-behavior and SDMX export. No new paid or browser runs accompanied the merge.
-Informal walkthrough/demo feedback was positive; this is not a human usability
-study or corpus-wide extraction benchmark.
+The 2026-12-08 Streamlit promotion passed 194 offline structured-data checks at
+`7531671`. That result belongs to the earlier reviewer. The dated records below
+preserve the original walkthroughs and test evidence.
 
-Nothing blocks the approved MVP. Remaining validation is a walkthrough of the
-other four core examples with the updated UI and deliberate interruption testing.
-Durable background value-extraction jobs, guided failure recovery, translation,
+Remaining validation includes more walkthroughs and deliberate interruption
+testing. Durable background extraction, guided failure recovery, translation,
 bounds editing, and clearer whole-result-set approval indicators are possible
-follow-ups, not completion requirements for this build. Shared-DSD work, RapidAI,
-additional model experiments, CSV and production deployment remain separate work.
+follow-ups. Shared-DSD work, RapidAI, additional model experiments, CSV, and
+production integration remain separate work.
 
 ## Documentation and preserved history
 

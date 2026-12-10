@@ -39,7 +39,7 @@ Source-document metadata is a separate concern.
 | Schema Discovery | Reproduce the discovery, validation, and schema-evolution research | [Schema discovery guide](notebooks/schema_discovery/README.md) |
 | Canonical Metadata Schema | Validate metadata and generate JSON Schema and field references | [Schema guide](src/data_snapshot/metadata_schema/README.md) |
 | Data Snapshot Metadata Extraction | Extract Schema v1.4 metadata from images and review gold records | [Metadata extraction guide](src/data_snapshot/metadata_extraction/README.md) |
-| Structured data reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Launch the local web reviewer](docs/data_extraction/reviewer_workflow.md#launch-the-local-web-reviewer), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
+| Data Snapshot Reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Local launch](docs/data_extraction/reviewer_workflow.md#launch-the-local-web-reviewer), [private Space deployment](docs/data_extraction/reviewer_workflow.md#publish-the-private-web-reviewer), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
 | Source Document Metadata | Convert and normalize parent-document metadata for dataset publication | [Source metadata guide](src/data_snapshot/metadata/README.md) |
 | Research Notebooks | Run maintained notebooks and identify historical material | [Notebook guide](notebooks/README.md) |
 | Schema Discovery Manuscript | Build and maintain the Paper 2 manuscript | [Manuscript guide](docs/schema-discovery_manuscript/README.md) |
@@ -132,17 +132,17 @@ workflow:
 ```text
 LABELSTUDIO_API_KEY=  # Label Studio project operations
 OPENAI_API_KEY=       # Schema research and metadata extraction API calls
+OPENROUTER_API_KEY=   # Paid actions in the structured data reviewer and CLI
 ```
 
-Never commit `.env`. Offline tests use fake clients and do not require either
-credential.
+Keep `.env` local. Offline tests use recorded responses or fake clients.
 
 ## Verification
 
 Run the maintained offline suite without calling external services:
 
 ```shell
-uv sync --locked --extra dev
+uv sync --locked --extra dev --extra review_web
 uv run --no-sync pytest
 uv run --no-sync python -m data_snapshot.metadata_schema.generation --check
 ```
