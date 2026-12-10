@@ -44,7 +44,7 @@
               <ul class="model-results">
                 {% for result in component.results %}
                 <li>
-                  <strong>{{ result.name }}</strong> <span class="model-detail">{{ result.value_type | capitalize }}</span>
+                  <strong>{{ result.name }}</strong> <span class="model-badge">{{ result.value_type | capitalize }}</span>
                   <p class="model-detail">{{ result.meaning }}</p>
                 </li>
                 {% endfor %}
@@ -53,16 +53,26 @@
           </div>
           <div>
             <dt>Extraction method</dt>
-            <dd>{{ 'Copy written values only. Missing values stay blank.' if component.extraction_policy == 'printed_only' else 'Use written values and allow approximate readings. Estimates are marked.' }}</dd>
+            <dd>{{ 'Copy written values only. Missing values stay blank.' if component.extraction_policy == 'printed_only' else 'Estimates allowed. Estimated values are marked.' }}</dd>
           </div>
           {% for context in model.contexts %}
             {% set scopes = context.applies_to | selectattr('component_id', 'equalto', component.id) | list %}
             {% if scopes %}
-            <div>
+            <div class="context-entry">
               <dt>{{ context.name }}</dt>
-              <dd>{{ context.value or ('Not applicable' if context.status == 'not_applicable' else 'Unknown') }}{% if context.status == 'interpretation' %} <span class="status">Needs confirmation</span>{% endif %}</dd>
+              <dd>
+                {% if context.value is none %}
+                  <span class="model-badge">{{ 'Not applicable' if context.status == 'not_applicable' else 'Unknown' }}</span>
+                {% else %}
+                  {{ context.value }}
+                  {% if context.status == 'interpretation' %}<span class="model-badge caution">Needs confirmation</span>
+                  {% elif context.status == 'user_supplied' %}<span class="model-badge">Reviewer supplied</span>{% endif %}
+                {% endif %}
+              </dd>
               <dd class="model-detail">{{ context.meaning }}</dd>
-              {% for scope in scopes %}<dd class="model-detail">Applies to {{ scope_label(model, scope) }}</dd>{% endfor %}
+              {% for scope in scopes %}
+              <dd class="model-detail context-scope">{{ scope_label(model, scope, compact=true) }}</dd>
+              {% endfor %}
             </div>
             {% endif %}
           {% endfor %}
@@ -74,7 +84,7 @@
         <summary>How the groups relate</summary>
         {% for relation in model.relationships %}
         <p><strong>{{ reference_label(model, relation.from_ref) }} → {{ reference_label(model, relation.to_ref) }}</strong><br>
-          {{ relation.description }}{% if relation.status == 'interpretation' %} · Needs confirmation{% endif %}</p>
+          {{ relation.description }}{% if relation.status == 'interpretation' %} <span class="model-badge caution">Needs confirmation</span>{% endif %}</p>
         {% endfor %}
       </details>
       {% endif %}
@@ -347,7 +357,7 @@
           {% else %}<p><a href="/sessions/{{ sid }}/model">Accept the data model</a> before extracting values.</p>{% endif %}
           {% if last_extraction and last_extraction.status in ['failed', 'interrupted', 'prepared', 'requesting'] %}<p class="alert">The last extraction has no usable result. Its request artifacts remain saved.</p>{% endif %}
           {% if matches %}
-            {% if groups | length > 1 %}<div class="row"><label>Component and result <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
+            {% if groups | length > 1 %}<div class="row"><label>Component <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
             <form method="post" id="values-editor" class="stack" data-draft {% if posted.get('action') in ['save-values', 'approve-values'] %}data-unsaved{% endif %} data-reviewed="{{ 'true' if values.review.reviewed_revision else 'false' }}">
               {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}"><input type="hidden" name="values_revision" value="{{ values.review.revisions | length }}">
               {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>

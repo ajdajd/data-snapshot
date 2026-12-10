@@ -15,17 +15,113 @@ from fastapi.testclient import TestClient
 
 from data_snapshot.structured_data_extraction import llm
 from data_snapshot.structured_data_extraction.data_review import load_data_review
-from data_snapshot.structured_data_extraction.model_review import load_session
+from data_snapshot.structured_data_extraction.model_review import (
+    load_session,
+    save_draft,
+)
 from data_snapshot.structured_data_extraction.review_state import load_review_state
 from data_snapshot.structured_data_extraction.sdmx_export import validate_bundle
 from data_snapshot.structured_data_extraction.spending import record_spending
+from data_snapshot.structured_data_extraction.working_model import WorkingModel
 from data_snapshot.structured_data_reviewer import web, web_workflow as workflow
-from data_snapshot.structured_data_reviewer.examples import load_examples
+from data_snapshot.structured_data_reviewer.examples import (
+    load_examples,
+    preprocess_upload,
+)
 from data_snapshot.structured_data_reviewer.web_model_editor import model_fields
 
 
 def hidden(page, key):
     return re.search(rf'name="{key}" value="([^"]+)"', page.text)[1]
+
+
+def test_model_summary_shows_context_status_and_preserves_scope(tmp_path):
+    model = load_examples()["income"]["model"]
+    unit, time, qualification, source = model["contexts"]
+    base_scope = time["applies_to"][0]
+    qualification.update(
+        status="interpretation",
+        applies_to=[
+            {
+                **base_scope,
+                "result_ids": ["result_mean"],
+                "where": [
+                    {
+                        "field_id": "field_table_row",
+                        "category_ids": ["cat_agriculture", "cat_manufacturing"],
+                    }
+                ],
+            },
+            {
+                **base_scope,
+                "result_ids": ["result_median"],
+                "where": [
+                    {"field_id": "field_table_row", "category_ids": ["cat_remittances"]}
+                ],
+            },
+        ],
+    )
+    source.update(
+        status="user_supplied",
+        value="Source citation supplied during review",
+        evidence=[{"basis": "user", "text": "Local records", "location": "Feedback"}],
+    )
+    model["contexts"].append(
+        {
+            **unit,
+            "id": "context_scale",
+            "kind": "scale",
+            "name": "Scale",
+            "meaning": "No scaling applies.",
+            "status": "not_applicable",
+            "evidence": [],
+        }
+    )
+    model["components"][0]["extraction_policy"] = "allow_estimates"
+
+    sid = "1" * 32
+    workspace = tmp_path / "sessions"
+    image = web.PACKAGE / "web_examples" / "income.png"
+    session = preprocess_upload(image.read_bytes(), workspace / sid, use_docling=False)
+    save_draft(
+        session, WorkingModel.model_validate(model), 0, "Reviewer", "Initial model"
+    )
+    ledger = tmp_path / "spend.jsonl"
+    workflow.initialize_ledger(ledger)
+    with TestClient(
+        web.create_app(workspace, ledger), base_url="http://localhost"
+    ) as browser:
+        page = browser.get(f"/sessions/{sid}/model")
+
+    assert page.status_code == 200
+    contexts = dict(
+        re.findall(
+            r'<div class="context-entry">\s*<dt>([^<]+)</dt>(.*?)</div>',
+            page.text,
+            re.DOTALL,
+        )
+    )
+    assert '<span class="model-badge">Unknown</span>' in contexts["Amount unit"]
+    assert '<span class="model-badge">Not applicable</span>' in contexts["Scale"]
+    assert (
+        '<span class="model-badge">Reviewer supplied</span>' in contexts["Data source"]
+    )
+    assert "Source citation supplied during review" in contexts["Data source"]
+    assert "<dd> Monthly </dd>" in " ".join(contexts["Time basis"].split())
+    assert "All rows · All results" in contexts["Time basis"]
+    assert (
+        '<span class="model-badge caution">Needs confirmation</span>'
+        in contexts["Population qualification"]
+    )
+    assert re.findall(
+        r'class="model-detail context-scope">([^<]+)</dd>',
+        contexts["Population qualification"],
+    ) == [
+        "Table row is Agriculture or Manufacturing · Mean only",
+        "Table row is Remittances · Median only",
+    ]
+    assert '<span class="model-badge">Number</span>' in page.text
+    assert "Estimates allowed. Estimated values are marked." in page.text
 
 
 def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

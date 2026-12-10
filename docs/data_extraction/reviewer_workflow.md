@@ -36,9 +36,12 @@ running total and one line per request, with costs displayed to four decimal
 places. Pending charges retain their reservations and block further paid
 actions. The web reviewer listens on loopback for local use.
 
-**Data model** shows field and value definitions beside the proposed values and
-categories and includes relationships between groups. **Review with LLM**
-groups the latest response, review questions, comments and recorded answers.
+**Data model** shows definitions beside the proposed values and categories.
+Context entries pair each label with its value, followed by an explanation and
+a scope that identifies row and result restrictions. Badges mark unknown or
+inapplicable values, reviewer-supplied context, and interpretations that need
+confirmation. **Review with LLM** groups the latest response, review questions,
+comments and recorded answers.
 A pending revision appears above the model summary with the comparison and
 the decision buttons. Open **Revision history** from the clock icon beside the
 revision badge in the review view or Advanced editor to see model revisions

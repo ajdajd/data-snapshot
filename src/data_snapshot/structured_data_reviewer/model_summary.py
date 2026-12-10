@@ -20,7 +20,9 @@ def _label(category: Category) -> str:
     return category.source_label
 
 
-def scope_label(model: WorkingModel, scope: ModelScope) -> str:
+def scope_label(
+    model: WorkingModel, scope: ModelScope, *, compact: bool = False
+) -> str:
     """Describe the component, selected results and row restrictions in a scope.
 
     Parameters
@@ -29,6 +31,8 @@ def scope_label(model: WorkingModel, scope: ModelScope) -> str:
         Validated data model containing the referenced definitions.
     scope : ModelScope
         Component, result and category selection to explain.
+    compact : bool, optional
+        Format the scope for display within its component.
 
     Returns
     -------
@@ -36,18 +40,27 @@ def scope_label(model: WorkingModel, scope: ModelScope) -> str:
         Human-readable scope, including both row and result restrictions.
     """
     component = next(c for c in model.components if c.id == scope.component_id)
-    results = ", ".join(
+    result_names = [
         r.name
         for r in component.results
         if not scope.result_ids or r.id in scope.result_ids
-    )
+    ]
+    results = ", ".join(result_names)
     selections = []
     for condition in scope.where:
         field = next(f for f in component.fields if f.id == condition.field_id)
-        labels = ", ".join(
-            _label(c) for c in field.categories if c.id in condition.category_ids
-        )
-        selections.append(f"{field.name}: {labels}")
+        labels = [_label(c) for c in field.categories if c.id in condition.category_ids]
+        if compact:
+            selections.append(f"{field.name} is {' or '.join(labels)}")
+        else:
+            selections.append(f"{field.name}: {', '.join(labels)}")
+    if compact:
+        rows = ", and ".join(selections) or "All rows"
+        if len(result_names) == len(component.results):
+            results = "All results"
+        elif len(result_names) == 1:
+            results = f"{results} only"
+        return f"{rows} · {results}"
     rows = "; and ".join(selections) if selections else "all rows"
     return f"{component.name} · {rows} · Results: {results}"
 

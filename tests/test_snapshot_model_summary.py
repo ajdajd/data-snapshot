@@ -142,3 +142,6 @@ def test_scope_labels_preserve_source_text_result_subset_and_and_conditions() ->
     assert "Group: SAR; and Mode: 跨境 (source: Cross border)" in text
     assert "Other result" not in text and "MENA" not in text
     assert "Results: Displayed result" in text
+    assert scope_label(model, scope, compact=True) == (
+        "Group is SAR, and Mode is 跨境 (source: Cross border) · Displayed result only"
+    )
