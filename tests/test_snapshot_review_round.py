@@ -98,6 +98,8 @@ def test_one_request_contains_all_answers_comments_and_history(source, tmp_path)
     )
     assert report["status"] == "proposed" and report["outcome"] == "explanation"
     assert len(api.calls) == 1
+    instructions = api.calls[0]["input"][0]["content"][0]["text"]
+    assert "including component and relationship evidence" in instructions
     payload = json.loads(api.calls[0]["input"][1]["content"][0]["text"])
     assert len(payload["reviewer_feedback"]["answers"]) == len(questions)
     assert payload["reviewer_feedback"]["comments"] == feedback.comments

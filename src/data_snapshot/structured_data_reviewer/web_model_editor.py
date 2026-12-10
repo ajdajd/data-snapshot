@@ -25,6 +25,15 @@ def model_fields(model):
             }
         )
 
+    def add_evidence(group, key, evidence):
+        add(
+            group,
+            (*key, "evidence"),
+            "Supporting evidence (basis, text and location)",
+            [item.model_dump() for item in evidence],
+            structured=True,
+        )
+
     add("Overview", ("title",), "Snapshot title", model.title)
     for index, component in enumerate(model.components):
         group = component.name
@@ -86,6 +95,7 @@ def model_fields(model):
                 result.value_type,
                 options=(("number", "Number"), ("text", "Text")),
             )
+        add_evidence(group, key, component.evidence)
     for index, context in enumerate(model.contexts):
         group = f"Context · {context.name}"
         key = ("contexts", index)
@@ -111,13 +121,7 @@ def model_fields(model):
             [scope.model_dump() for scope in context.applies_to],
             structured=True,
         )
-        add(
-            group,
-            (*key, "evidence"),
-            "Supporting evidence (basis, text and location)",
-            [item.model_dump() for item in context.evidence],
-            structured=True,
-        )
+        add_evidence(group, key, context.evidence)
     for index, relationship in enumerate(model.relationships):
         group = f"Relationship · {relationship.id}"
         key = ("relationships", index)
@@ -141,6 +145,7 @@ def model_fields(model):
             relationship.to_ref.model_dump(),
             structured=True,
         )
+        add_evidence(group, key, relationship.evidence)
     for index, question in enumerate(model.questions):
         group = f"Question · {question.question}"
         key = ("questions", index)
@@ -156,13 +161,7 @@ def model_fields(model):
                 ("user", "Additional context from me"),
             ),
         )
-        add(
-            group,
-            (*key, "evidence"),
-            "Supporting evidence (basis, text and location)",
-            [item.model_dump() for item in question.evidence],
-            structured=True,
-        )
+        add_evidence(group, key, question.evidence)
     return groups
 
 

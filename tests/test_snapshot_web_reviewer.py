@@ -134,6 +134,16 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                     evidence["basis"] = "image"
     revised = copy.deepcopy(model)
     revised["title"] = "Labor income and remittances"
+    incorrect_transcription = "Total (excl. remitances)"
+    corrected_transcription = "Total (excl. remittances)"
+    for owner in ("components", "relationships"):
+        revised[owner][0]["evidence"].append(
+            {
+                "basis": "image",
+                "text": incorrect_transcription,
+                "location": "Final table row",
+            }
+        )
     revised["questions"].append(
         {
             **revised["questions"][0],
@@ -353,6 +363,13 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert editor.text.count("<strong>Revision 2</strong>") == 1
         assert '<th scope="col">Before</th>' in editor.text
         assert f'data-discard href="{model_url}">Cancel editing</a>' in editor.text
+        for owner in ("components", "relationships"):
+            field = f"model:{owner}/0/evidence"
+            assert f'name="{field}"' in editor.text
+            evidence = json.loads(direct[field])
+            assert evidence[-1]["text"] == incorrect_transcription
+            evidence[-1]["text"] = corrected_transcription
+            direct[field] = json.dumps(evidence)
 
         invalid_fields = {**direct, "model:contexts/0/evidence": "invalid json"}
         invalid = model_post(editor, "save-model", **invalid_fields)
@@ -459,6 +476,12 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         bundle = browser.post(base + "/export", data=download)
         assert bundle.headers["content-type"] == "application/zip"
         validate_bundle(bundle.content)
+        with zipfile.ZipFile(io.BytesIO(bundle.content)) as archive:
+            exported_model = json.loads(archive.read("reviewed.json"))["model"]
+        for owner in ("components", "relationships"):
+            evidence = exported_model[owner][0]["evidence"]
+            assert evidence[-1]["text"] == corrected_transcription
+            assert all(item["text"] != incorrect_transcription for item in evidence)
 
         assert f'<option value="{result}:1" ' in export.text
         final = browser.get("/").text
