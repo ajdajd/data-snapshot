@@ -105,7 +105,11 @@ th { background: #f4f8fb; font-weight: 650; }
 .values input { min-width: 7rem; }
 .values select { min-width: 9rem; }
 .values th { min-width: 6rem; }
-.values .change:not(:empty) { background: #fff0d3; color: #784115; }
+.value-edit { display: flex; align-items: center; gap: .35rem; }
+.value-edit input { margin-top: 0; }
+.restore-value { font-size: .8rem; padding: .25rem .4rem; }
+.value-edit:not([data-corrected]) .restore-value { visibility: hidden; }
+.value-edit[data-corrected] input { background: #fff0d3; border-color: #d9ad57; }
 @media (max-width: 850px) { .review-layout { grid-template-columns: minmax(0,1fr); } .source { position: static; } }
 @media (max-width: 580px) { .masthead nav { order: 1; flex-basis: 100%; } .masthead li :is(a,span) { padding-inline: .4rem; } main, .masthead { padding-inline: .65rem; } }
 @media (pointer:coarse) { :is(button,summary,.inline) { min-height: 44px; } .info { min-width: 44px; } }

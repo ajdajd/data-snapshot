@@ -214,9 +214,14 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         original = generated["observations"][0]["value"]
         edits["row:0:value"] = original + 1
         values = browser.post(base + "/values", data=edits)
-        assert "Draft · Revision 2" in values.text and f"Was {original}" in values.text
+        assert "Draft · Revision 2" in values.text
+        assert '<th scope="col">Change</th>' not in values.text
         fresh_values = browser.get(values.url.path)
-        assert f"Was {original}" in fresh_values.text
+        assert re.search(
+            rf'<div class="value-edit" data-corrected>\s*<input name="row:0:value"[^>]*>\s*'
+            rf'<button [^>]*title="Original value: {re.escape(str(original))}"',
+            fresh_values.text,
+        )
         assert browser.post(base + "/values", data=edits).status_code == 400
         edits.update(action="approve-values", values_revision="2")
         approved = browser.post(base + "/values", data=edits)

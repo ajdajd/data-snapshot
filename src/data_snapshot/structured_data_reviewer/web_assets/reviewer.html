@@ -224,7 +224,7 @@
               {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
                 {% if group.rows %}<div class="table-wrap"><table class="values"><thead><tr>
                   {% for field in group.component.fields %}<th scope="col">{{ field.name }}</th>{% endfor %}
-                  <th scope="col">Value</th><th scope="col">Change</th><th scope="col">Source text</th><th scope="col">How obtained</th><th scope="col">Location</th><th scope="col">Review note</th>
+                  <th scope="col">Value</th><th scope="col">Source text</th><th scope="col">How obtained</th><th scope="col">Location</th><th scope="col">Review note</th>
                 </tr></thead><tbody>
                 {% for index, row, original in group.rows %}
                   {% set prefix = 'row:' ~ index ~ ':' %}
@@ -238,8 +238,10 @@
                     {% else %}<input name="{{ key }}" value="{{ current if current is not none else '' }}" aria-label="{{ field.name }}, observation {{ index + 1 }}">{% endif %}</td>
                   {% endfor %}
                   {% set value = posted.get(prefix ~ 'value', row.value) %}
-                  <td><input name="{{ prefix }}value" aria-label="Value, observation {{ index + 1 }}" type="{{ 'number' if group.result.value_type == 'number' else 'text' }}" step="any" value="{{ value if value is not none else '' }}" data-original="{{ original | tojson | forceescape }}"></td>
-                  <td class="change" data-change>{% if row.value != original %}{{ 'Was blank' if original is none else 'Was ' ~ original }}{% endif %}</td>
+                  <td><div class="value-edit"{% if row.value != original %} data-corrected{% endif %}>
+                    <input name="{{ prefix }}value" aria-label="Value, observation {{ index + 1 }}" type="{{ 'number' if group.result.value_type == 'number' else 'text' }}" step="any" value="{{ value if value is not none else '' }}" data-original="{{ original | tojson | forceescape }}">
+                    <button type="button" class="restore-value" aria-label="Restore original value, observation {{ index + 1 }}" title="Original value: {{ 'blank' if original is none else original }}" data-original-evidence="{{ values.generated.observations[index].evidence | tojson | forceescape }}">Restore</button>
+                  </div></td>
                   <td><input name="{{ prefix }}evidence:raw_text" value="{{ posted.get(prefix ~ 'evidence:raw_text', row.evidence.raw_text) or '' }}" aria-label="Source text, observation {{ index + 1 }}"></td>
                   <td><select name="{{ prefix }}evidence:method" aria-label="How obtained, observation {{ index + 1 }}">{% for method in methods %}<option value="{{ method }}" {% if method == posted.get(prefix ~ 'evidence:method', row.evidence.method) %}selected{% endif %} {% if method == 'estimated' and group.component.extraction_policy == 'printed_only' %}disabled{% endif %}>{{ method | capitalize }}</option>{% endfor %}</select></td>
                   <td><input name="{{ prefix }}evidence:location" value="{{ posted.get(prefix ~ 'evidence:location', row.evidence.location) }}" aria-label="Location, observation {{ index + 1 }}" required></td>

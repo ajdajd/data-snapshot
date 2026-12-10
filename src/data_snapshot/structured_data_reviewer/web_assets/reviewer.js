@@ -140,7 +140,7 @@ if (dataForm) {
       const value = row.querySelector("[data-original]");
       const original = JSON.parse(value.dataset.original);
       const current = !value.value.trim() ? null : value.type === "number" ? value.valueAsNumber : value.value;
-      row.querySelector("[data-change]").textContent = current === original ? "" : original === null ? "Was blank" : `Was ${original}`;
+      value.closest(".value-edit").toggleAttribute("data-corrected", current !== original);
       const method = row.querySelector('[name$=":method"]');
       const note = row.querySelector('[name$=":note"]');
       const source = row.querySelector('[name$=":raw_text"]');
@@ -158,6 +158,24 @@ if (dataForm) {
     dataForm.querySelector('[value="approve-values"]').disabled = !valid || (!changed && dataForm.dataset.reviewed === "true");
     document.getElementById("value-validation").hidden = valid;
   }
+  dataForm.addEventListener("click", event => {
+    const button = event.target.closest(".restore-value");
+    if (!button) return;
+
+    const row = button.closest("[data-observation]");
+    const input = row.querySelector("[data-original]");
+    const original = JSON.parse(input.dataset.original);
+    input.value = original ?? "";
+    const method = row.querySelector('[name$=":method"]');
+    if ((original === null) !== (method.value === "missing")) {
+      const evidence = JSON.parse(button.dataset.originalEvidence);
+      method.value = evidence.method;
+      row.querySelector('[name$=":raw_text"]').value = evidence.raw_text ?? "";
+      row.querySelector('[name$=":note"]').value = evidence.note ?? "";
+    }
+    updateValues();
+    input.focus();
+  });
   dataForm.addEventListener("input", updateValues);
   updateValues();
 }
