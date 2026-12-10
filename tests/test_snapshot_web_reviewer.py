@@ -551,6 +551,23 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert len(calls) == 5
 
 
+def test_request_history_keeps_session_name_after_workspace_move(tmp_path):
+    old = tmp_path / "old" / ("a" * 32) / "uploads" / "image" / "review"
+    moved = tmp_path / "mounted" / "sessions" / old.relative_to(tmp_path / "old")
+    moved.mkdir(parents=True)
+    (moved / "session_name.txt").write_text("Copied review\n")
+    ledger = tmp_path / "openrouter_spend.jsonl"
+    workflow.initialize_ledger(ledger)
+    run_id = str(old / "proposals" / ("b" * 32))
+    record_spending(ledger, run_id, workflow.GENERATE, "recorded", "0.1", "reserve")
+
+    total, requests, blocker = workflow.request_history(ledger, {"a" * 32: moved})
+
+    assert total == "$0.0000"
+    assert requests == [("Copied review", workflow.GENERATE, "Pending")]
+    assert "unresolved" in blocker
+
+
 def test_ledger_pending_charge_is_not_displayed_as_zero(tmp_path):
     journal = tmp_path / "spend.jsonl"
     assert workflow.request_history(journal, {})[0] == "Unavailable"

@@ -68,6 +68,27 @@ To run the web reviewer checks with recorded responses, install `--extra test`
 alongside `--extra review_web`, then run
 `uv run --no-sync python -m pytest tests/test_snapshot_web_reviewer.py -q`.
 
+## Publish the private web reviewer
+
+The Docker release for `ai4data/data-snapshot-reviewer` is staged from the
+checkout and published as a separate Space commit. From a tested checkout,
+run the following with a signed-in Hugging Face account that can update the
+Space:
+
+```bash
+release=$(mktemp -d)
+bash deploy/huggingface/stage-release.sh "$release"
+uvx --from huggingface_hub hf upload ai4data/data-snapshot-reviewer \
+  "$release" . --repo-type space --revision main
+uvx --from huggingface_hub hf spaces wait ai4data/data-snapshot-reviewer
+```
+
+The staging script copies the reviewer, bundled examples, and Docker files.
+The Space reads its own sessions and ledger from the private volume at `/data`.
+Open the Space while signed in to check the Input page, saved revisions, and an
+approved SDMX download after it rebuilds. The `OPENROUTER_API_KEY` Space secret
+is optional and stays outside the release.
+
 ## Launch from main
 
 The original Streamlit reviewer runs from `/home/ajd/data-snapshot`. The

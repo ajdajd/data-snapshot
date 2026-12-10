@@ -62,11 +62,16 @@ PAID_OFF = "Paid actions are off."
 
 
 def create_app(
-    workspace: Path, ledger: Path, *, paid: bool = False, client: Any = None
+    workspace: Path,
+    ledger: Path,
+    *,
+    paid: bool = False,
+    client: Any = None,
+    allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost"),
 ) -> FastAPI:
     workspace, ledger = workspace.resolve(), ledger.resolve()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.mount("/assets", StaticFiles(directory=PACKAGE / "web_assets"), name="assets")
     templates = Jinja2Templates(directory=PACKAGE / "web_assets")
     templates.env.globals.update(

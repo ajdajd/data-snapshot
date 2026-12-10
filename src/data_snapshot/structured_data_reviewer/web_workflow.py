@@ -67,7 +67,8 @@ def request_history(ledger: Path, saved: dict[str, Path]) -> tuple[str, list, st
         spent = Decimal(0)
         reserved = Decimal(0)
         requests = []
-        directories = {directory.resolve(): directory for directory in saved.values()}
+        # The session ID and upload directory survive a workspace move.
+        directories = {directory.parts[-4:]: directory for directory in saved.values()}
         for row in latest.values():
             amount = Decimal(row["accounted_usd"])
             if not amount.is_finite() or amount < 0:
@@ -78,7 +79,7 @@ def request_history(ledger: Path, saved: dict[str, Path]) -> tuple[str, list, st
             else:
                 reserved += amount
             if row["batch_id"] in {GENERATE, UPDATE, EXTRACT}:
-                directory = directories.get(Path(row["run_id"]).parent.parent)
+                directory = directories.get(Path(row["run_id"]).parent.parent.parts[-4:])
                 requests.append(
                     (
                         directory,
@@ -130,8 +131,11 @@ def review_model(directory: Path) -> dict[str, Any]:
             elif report["status"] in {"failed", "interrupted"}:
                 turn.status = "failed"
                 changed = True
+        applied_prefix = "Applied proposal from "
         if turn.status == "ready" and any(
-            revision.note == f"Applied proposal from {path.resolve()}"
+            revision.note.startswith(applied_prefix)
+            and Path(revision.note.removeprefix(applied_prefix)).parts[-6:]
+            == path.parts[-6:]
             for revision in session.revisions
         ):
             turn.status = "applied"
