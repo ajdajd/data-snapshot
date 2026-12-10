@@ -181,7 +181,7 @@
           <a href="/sessions/{{ sid }}/snapshot.png" target="_blank" rel="noopener" data-draft-ignore aria-label="Open source image at full size"><img src="/sessions/{{ sid }}/snapshot.png" alt="Source snapshot"></a>
           <p class="muted">Docling preprocessing · {{ 'Used' if session.docling_sha256 else 'Off' }}</p>
         </aside>
-        <section class="panel stack">
+        <section class="panel stack{% if stage == 'values' %} values-panel{% endif %}">
         {% if stage == 'model' %}
           {% set model_url = '/sessions/' ~ sid ~ '/model' %}
           {% set show_history = session.revisions or state.turns %}
@@ -357,11 +357,11 @@
           {% else %}<p><a href="/sessions/{{ sid }}/model">Accept the data model</a> before extracting values.</p>{% endif %}
           {% if last_extraction and last_extraction.status in ['failed', 'interrupted', 'prepared', 'requesting'] %}<p class="alert">The last extraction has no usable result. Its request artifacts remain saved.</p>{% endif %}
           {% if matches %}
-            {% if groups | length > 1 %}<div class="row"><label>Component <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
+            {% if groups | length > 1 %}<div class="row"><label class="value-group-label">Component <select id="value-group">{% for group in groups %}<option value="{{ loop.index0 }}">{{ group.component.name }} · {{ group.result.name }}</option>{% endfor %}</select></label></div>{% endif %}
             <form method="post" id="values-editor" class="stack" data-draft {% if posted.get('action') in ['save-values', 'approve-values'] %}data-unsaved{% endif %} data-reviewed="{{ 'true' if values.review.reviewed_revision else 'false' }}">
               {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}"><input type="hidden" name="values_revision" value="{{ values.review.revisions | length }}">
               {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
-                {% if group.rows %}<div class="table-wrap"><table class="values"><thead><tr>
+                {% if group.rows %}<div class="table-wrap" role="region" aria-label="Extracted values table" tabindex="0"><table class="values"><thead><tr>
                   {% for field in group.component.fields %}<th scope="col">{{ field.name }}</th>{% endfor %}
                   <th scope="col">Value</th><th scope="col">Source text</th><th scope="col">How obtained</th><th scope="col">Location</th><th scope="col">Review note</th>
                 </tr></thead><tbody>

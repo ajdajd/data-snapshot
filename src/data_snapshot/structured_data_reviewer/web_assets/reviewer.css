@@ -148,6 +148,8 @@ th { background: #f4f8fb; font-weight: 650; }
 .review-page > .alert { margin-bottom: .7rem; }
 .editor-fields { padding: .65rem .25rem; }
 .code { font-family: ui-monospace, monospace; font-size: .92rem; }
+.values-panel, #values-editor { grid-template-columns: minmax(0,1fr); }
+.value-group-label { min-width: 0; }
 .values input { min-width: 7rem; }
 .values select { min-width: 9rem; }
 .values th { min-width: 6rem; }
