@@ -105,6 +105,7 @@ th { background: #f4f8fb; font-weight: 650; }
 .model-parts > div { border-top: 1px solid var(--line); padding-block: .5rem; }
 .model-parts > div:last-child { padding-bottom: 0; }
 .model-detail { color: var(--muted); font-size: .92rem; }
+#sdmx-preview ul { margin: .2rem 0 0; padding-inline-start: 1.25rem; }
 .context-entry {
   display: flex;
   flex-wrap: wrap;

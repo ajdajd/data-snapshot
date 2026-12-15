@@ -14,18 +14,26 @@ pytest.importorskip("fastapi")
 from fastapi.testclient import TestClient
 
 from data_snapshot.structured_data_extraction import llm
-from data_snapshot.structured_data_extraction.data_review import load_data_review
+from data_snapshot.structured_data_extraction.data_review import (
+    load_data_review,
+    save_data_review,
+)
 from data_snapshot.structured_data_extraction.model_review import (
+    accept_model,
     load_session,
     save_draft,
 )
 from data_snapshot.structured_data_extraction.review_state import load_review_state
-from data_snapshot.structured_data_extraction.sdmx_export import validate_bundle
+from data_snapshot.structured_data_extraction.sdmx_export import (
+    export_bundle,
+    validate_bundle,
+)
 from data_snapshot.structured_data_extraction.spending import record_spending
 from data_snapshot.structured_data_extraction.working_model import WorkingModel
 from data_snapshot.structured_data_reviewer import web, web_workflow as workflow
 from data_snapshot.structured_data_reviewer.examples import (
     load_examples,
+    load_preloaded_values,
     preprocess_upload,
 )
 from data_snapshot.structured_data_reviewer.web_model_editor import model_fields
@@ -122,6 +130,85 @@ def test_model_summary_shows_context_status_and_preserves_scope(tmp_path):
     ]
     assert '<span class="model-badge">Number</span>' in page.text
     assert "Estimates allowed. Estimated values are marked." in page.text
+
+
+def test_dataset_preview_matches_export_after_model_revision(tmp_path):
+    case = load_examples()["income"]
+    sid = "1" * 32
+    workspace = tmp_path / "sessions"
+    image = web.PACKAGE / "web_examples" / "income.png"
+    directory = preprocess_upload(image.read_bytes(), workspace / sid, use_docling=False)
+    save_draft(
+        directory, WorkingModel.model_validate(case["model"]), 0, "Reviewer", "Initial model"
+    )
+
+    def preview(browser):
+        page = browser.get(f"/sessions/{sid}/model")
+        assert page.status_code == 200
+        cue = re.search(r'<div id="sdmx-preview">(.*?)</div>', page.text, re.DOTALL)
+        assert cue and cue.start() < page.text.index("Accept data model")
+        return cue[1]
+
+    revised = copy.deepcopy(case["model"])
+    component = revised["components"][0]
+    component["fields"].append(
+        {
+            "id": "statistic",
+            "name": "Statistic",
+            "meaning": "Which statistic the source reports",
+            "source_label": None,
+            "categories": [
+                {"id": result["id"], "source_label": result["name"], "display_label": None}
+                for result in component["results"]
+            ],
+        }
+    )
+    component["results"] = [
+        {
+            **component["results"][0],
+            "id": "amount",
+            "name": "Amount",
+            "source_label": None,
+        }
+    ]
+    for item in revised["contexts"] + revised["questions"]:
+        for scope in item["applies_to"]:
+            scope["result_ids"] = []
+
+    ledger = tmp_path / "spend.jsonl"
+    workflow.initialize_ledger(ledger)
+    with TestClient(web.create_app(workspace, ledger), base_url="http://localhost") as browser:
+        two_datasets = preview(browser)
+        assert "2 SDMX datasets" in two_datasets
+        assert '<ul class="model-detail">' in two_datasets
+        assert re.findall(r"<li>(.*?)</li>", two_datasets) == [
+            f"{component['name']} — Mean",
+            f"{component['name']} — Median",
+        ]
+        save_draft(
+            directory,
+            WorkingModel.model_validate(revised),
+            1,
+            "Reviewer",
+            "Use a statistic field",
+        )
+        one_dataset = preview(browser)
+        assert "1 SDMX dataset<" in one_dataset
+        assert re.findall(r"<li>(.*?)</li>", one_dataset) == [f"{component['name']} — Amount"]
+
+    accept_model(directory, 2, "Reviewer")
+    data = copy.deepcopy(case["data"])
+    for row in data["observations"]:
+        row["dimensions"]["statistic"] = row["result_id"]
+        row["result_id"] = "amount"
+    extraction = load_preloaded_values(directory, {**case, "data": data})
+    save_data_review(directory, extraction, data, 1, "Reviewer", reviewed=True)
+    bundle = export_bundle(directory, extraction)
+    assert validate_bundle(bundle)["datasets"] == 1
+    with zipfile.ZipFile(io.BytesIO(bundle)) as archive:
+        structure = json.loads(archive.read("structure.sdmx.json"))
+        definitions = structure["data"]["dataStructures"]
+    assert definitions[0]["name"] in one_dataset
 
 
 def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

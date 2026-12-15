@@ -233,6 +233,15 @@ def create_app(
                 context.update(
                     **review,
                     editing=editing,
+                    dataset_names=(
+                        [
+                            f"{component.name} — {result.name}"
+                            for component in model.components
+                            for result in component.results
+                        ]
+                        if model
+                        else []
+                    ),
                     revision_changes={
                         after.number: model_changes(before.model, after.model)
                         for before, after in zip(

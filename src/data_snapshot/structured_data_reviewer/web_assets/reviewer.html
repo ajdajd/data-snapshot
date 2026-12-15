@@ -334,6 +334,12 @@
                 </div>
               </section>
               {% if model and not pending %}
+              <div id="sdmx-preview">
+                <p><strong>{{ dataset_names | length }} SDMX dataset{% if dataset_names | length != 1 %}s{% endif %}</strong> in the expected export</p>
+                <ul class="model-detail">
+                  {% for name in dataset_names %}<li>{{ name }}</li>{% endfor %}
+                </ul>
+              </div>
               <div class="row"><button name="action" value="accept" class="primary">Accept data model</button></div>
               {% endif %}
             </form>
