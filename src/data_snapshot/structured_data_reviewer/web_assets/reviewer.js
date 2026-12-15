@@ -4,6 +4,42 @@ for (const button of document.querySelectorAll("[data-dialog]")) {
   button.addEventListener("click", () => document.getElementById(button.dataset.dialog).showModal());
 }
 
+const resume = document.getElementById("resume");
+if (resume) {
+  const table = resume.querySelector("table");
+  if (table) {
+    const locale = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const body = table.tBodies[0];
+    for (const time of body.querySelectorAll("time")) time.textContent = date.format(new Date(time.dateTime));
+    for (const button of table.querySelectorAll("[data-session-sort]")) {
+      button.addEventListener("click", () => {
+        const heading = button.closest("th");
+        const field = button.dataset.sessionSort;
+        const current = heading.getAttribute("aria-sort");
+        const descending = current === "ascending" || (!current && field === "modified");
+        table.querySelector("[aria-sort]")?.removeAttribute("aria-sort");
+        heading.setAttribute("aria-sort", descending ? "descending" : "ascending");
+        const rows = [...body.rows];
+        rows.sort((left, right) => {
+          const order = field === "modified"
+            ? Date.parse(left.dataset.modified) - Date.parse(right.dataset.modified)
+            : locale.compare(left.dataset[field], right.dataset[field]);
+          return descending ? -order : order;
+        });
+        body.append(...rows);
+      });
+    }
+    resume.addEventListener("submit", event => {
+      const form = event.target.closest("[data-delete-session]");
+      if (!form) return;
+      const { title } = form.closest("tr").dataset;
+      if (!window.confirm(`Delete “${title}” from saved work?`)) event.preventDefault();
+    });
+  }
+  if (resume.hasAttribute("data-resume-open")) resume.showModal();
+}
+
 const paidForm = document.getElementById("paid-actions");
 const paidSwitch = paidForm.querySelector('[role="switch"]');
 let paidAllowed = paidSwitch.dataset.allowed === "true";

@@ -3,6 +3,7 @@
 import copy
 import io
 import json
+import os
 import re
 import zipfile
 from pathlib import Path
@@ -669,6 +670,42 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         toggle = browser.post("/paid-actions", data={"csrf": csrf, "enabled": "false"})
         assert toggle.json()["selected"] is False
         assert len(calls) == 5
+
+
+def test_resume_table_orders_sessions_and_deletes_with_csrf(tmp_path):
+    workspace = tmp_path / "sessions"
+    ledger = tmp_path / "spend.jsonl"
+    workflow.initialize_ledger(ledger)
+    image = (web.PACKAGE / "web_examples" / "income.png").read_bytes()
+    model = WorkingModel.model_validate(load_examples()["income"]["model"])
+    older, newer = "1" * 32, "2" * 32
+    for sid, reviewer, modified in (
+        (older, "Older reviewer", 1_700_000_000),
+        (newer, "Newer reviewer", 1_710_000_000),
+    ):
+        directory = preprocess_upload(image, workspace / sid, use_docling=False)
+        save_draft(directory, model, 0, reviewer, "Saved model")
+        os.utime(directory / "session.json", (modified, modified))
+
+    with TestClient(
+        web.create_app(workspace, ledger), base_url="http://localhost"
+    ) as browser:
+        page = browser.get("/")
+        assert page.status_code == 200
+        assert page.text.index("Newer reviewer") < page.text.index("Older reviewer")
+        assert 'aria-sort="descending"' in page.text
+        assert '<time datetime=' in page.text
+        delete = f"/sessions/{newer}/delete"
+        assert browser.post(delete, data={"csrf": "invalid"}).status_code == 403
+        assert (workspace / newer).is_dir()
+
+        page = browser.post(delete, data={"csrf": hidden(page, "csrf")})
+        assert page.url.params.get("resume") == "1"
+        assert "Newer reviewer" not in page.text
+        assert "Older reviewer" in page.text
+        assert browser.get(f"/sessions/{newer}/model").status_code == 404
+        assert (workspace / ".deleted" / newer).is_dir()
+        assert (workspace / older).is_dir()
 
 
 def test_request_history_keeps_session_name_after_workspace_move(tmp_path):

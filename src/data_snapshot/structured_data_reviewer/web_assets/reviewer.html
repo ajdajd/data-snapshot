@@ -117,20 +117,25 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap">
-  <link rel="stylesheet" href="/assets/reviewer.css?v=badge-colors">
-  <script src="/assets/reviewer.js?v=editor-guard" defer></script>
+  <link rel="stylesheet" href="/assets/reviewer.css?v=header-weight">
+  <script src="/assets/reviewer.js?v=resume-table" defer></script>
 </head>
 <body>
   <header class="masthead">
     <a class="brand" href="{{ input_url }}">Data Snapshot</a>
-    <nav aria-label="Review stages"><ol>
-      <li><a href="{{ input_url }}" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
-      {% for key, title in stages.items() %}<li>
-      {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
-      {% else %}<span>{{ title }}</span>{% endif %}
-      </li>{% endfor %}
-    </ol></nav>
-    <button type="button" class="history-button" data-dialog="llm-requests" aria-haspopup="dialog">LLM requests</button>
+    <div class="stage-navigation">
+      <nav aria-label="Review stages"><ol>
+        <li><a href="{{ input_url }}" {% if stage == 'input' %}aria-current="step"{% endif %}>Input</a></li>
+        {% for key, title in stages.items() %}<li>
+        {% if sid %}<a href="/sessions/{{ sid }}/{{ key }}" {% if stage == key %}aria-current="step"{% endif %}>{{ title }}</a>
+        {% else %}<span>{{ title }}</span>{% endif %}
+        </li>{% endfor %}
+      </ol></nav>
+    </div>
+    <div class="masthead-tools">
+      <button type="button" class="guide-link" data-dialog="review-guide" aria-haspopup="dialog">How to use this</button>
+      <button type="button" class="history-button" data-dialog="llm-requests" aria-haspopup="dialog">LLM requests</button>
+    </div>
   </header>
   <dialog id="llm-requests" aria-labelledby="requests-title">
     <div class="row spread"><h2 id="requests-title">LLM requests</h2><form method="dialog"><button>Close</button></form></div>
@@ -198,9 +203,36 @@
         </form>
         </div>
       </section>
-      <dialog id="resume" aria-labelledby="resume-title">
+      <dialog id="resume" aria-labelledby="resume-title"{% if resume_open %} data-resume-open{% endif %}>
         <div class="row spread"><h2 id="resume-title">Resume saved work</h2><form method="dialog"><button>Close</button></form></div>
-        {% if saved %}<ul>{% for key, title in saved %}<li><a href="/sessions/{{ key }}/model">{{ title }}</a></li>{% endfor %}</ul>
+        {% if saved %}
+        <div class="table-wrap">
+          <table class="resume-table">
+            <thead><tr>
+              <th scope="col"><button type="button" class="text-button" data-session-sort="title">Session name</button></th>
+              <th scope="col" aria-sort="descending"><button type="button" class="text-button" data-session-sort="modified">Last modified</button></th>
+              <th scope="col"><button type="button" class="text-button" data-session-sort="reviewer">Reviewer</button></th>
+              <th scope="col">Actions</th>
+            </tr></thead>
+            <tbody>
+              {% for key, title, modified, reviewer in saved %}
+              <tr data-title="{{ title }}" data-modified="{{ modified.isoformat() }}" data-reviewer="{{ reviewer }}">
+                <td><a href="/sessions/{{ key }}/model">{{ title }}</a></td>
+                <td><time datetime="{{ modified.isoformat() }}">{{ modified.strftime('%Y-%m-%d %H:%M UTC') }}</time></td>
+                <td>{{ reviewer }}</td>
+                <td><form action="/sessions/{{ key }}/delete" method="post" data-delete-session>
+                  <input type="hidden" name="csrf" value="{{ csrf }}">
+                  <button type="submit" class="session-delete" aria-label="Delete {{ title }}" title="Delete session">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/>
+                    </svg>
+                  </button>
+                </form></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
         {% else %}<p class="muted">No saved sessions yet.</p>{% endif %}
       </dialog>
     {% else %}
@@ -406,7 +438,7 @@
               {{ fields() }}<input type="hidden" name="result" value="{{ chosen }}"><input type="hidden" name="values_revision" value="{{ values.review.revisions | length }}">
               {% for group in groups %}<section data-value-group="{{ loop.index0 }}" {% if not loop.first %}hidden{% endif %}>
                 {% if group.rows %}<div class="table-wrap" role="region" aria-label="Extracted values table" tabindex="0"><table class="values"><thead><tr>
-                  {% for field in group.component.fields %}<th scope="col">{{ field.name }}</th>{% endfor %}
+                  {% for field in group.component.fields %}<th scope="col" class="value-key">{{ field.name }}</th>{% endfor %}
                   <th scope="col">Value</th><th scope="col">How obtained</th><th scope="col">Evidence</th>
                 </tr></thead>
                 {% for index, row, original in group.rows %}
@@ -472,5 +504,42 @@
       </div>
     {% endif %}
   </main>
+  <dialog id="review-guide" class="review-guide" aria-labelledby="review-guide-title">
+    <h2 id="review-guide-title">How to use this</h2>
+    <section>
+      <h3>Input</h3>
+      <ul>
+        <li>Upload a PNG or choose an example, then select <strong>Generate data model</strong>.</li>
+        <li>If paid actions are off, enable them in <strong>LLM requests</strong>.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Data model</h3>
+      <ul>
+        <li><strong>Identifying fields</strong> tell you which row or point a value belongs to. <strong>Values</strong> tell you what the model will extract.</li>
+        <li><strong>Printed values only</strong> uses numbers or text written in the image. <strong>Estimates allowed</strong> can also read approximate values from plotted positions.</li>
+        <li><strong>Advanced editor</strong> lets you edit the draft directly. Resolve any pending feedback before opening it.</li>
+        <li><strong>Expected export</strong> shows the SDMX dataset count and names before you accept the data model.</li>
+        <li>Check the draft against the source. Use <strong>Review with LLM</strong> to request changes, apply any revision you want to use, then select <strong>Accept data model</strong>.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Values</h3>
+      <ul>
+        <li>Select <strong>Extract values with LLM</strong> and check the results against the snapshot. Use the restore arrow beside an edited value to bring back the original extraction.</li>
+        <li>Extracted values are tied to the accepted data model revision. If you accept a new revision, extract values again.</li>
+        <li><strong>How obtained</strong> marks each value as printed, estimated, or missing. Missing values stay blank.</li>
+        <li><strong>View evidence</strong> opens a row’s source text, location, and review note.</li>
+        <li><strong>Save reviewed data</strong> approves the whole result set for export, including the other views in the Component selector.</li>
+      </ul>
+    </section>
+    <section>
+      <h3>Export</h3>
+      <ul>
+        <li>Choose an approved revision under <strong>Saved result set</strong>, then select <strong>Download SDMX-JSON bundle</strong>.</li>
+      </ul>
+    </section>
+    <form method="dialog"><button class="primary">Got it</button></form>
+  </dialog>
 </body>
 </html>

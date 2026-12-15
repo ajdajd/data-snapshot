@@ -71,6 +71,7 @@ def create_app(
     embedded_https: bool = False,
 ) -> FastAPI:
     workspace, ledger = workspace.resolve(), ledger.resolve()
+    deleted = workspace / ".deleted"
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts)
     app.mount("/assets", StaticFiles(directory=PACKAGE / "web_assets"), name="assets")
@@ -172,7 +173,9 @@ def create_app(
         if stage == "input":
             active = request.query_params.get("session")
             sid = active if active in saved else None
-        total, charges, block = workflow.request_history(ledger, saved)
+        total, charges, block = workflow.request_history(
+            ledger, {**workflow.sessions(deleted), **saved}
+        )
         token = csrf_cookie(request) or uuid.uuid4().hex
         selected = paid_selected(request)
         blocker = paid_block(block)
@@ -195,9 +198,11 @@ def create_app(
         }
         if stage == "input":
             context["saved"] = sorted(
-                ((key, session_name(path)) for key, path in saved.items()),
-                key=lambda item: item[1].casefold(),
+                ((key, *workflow.saved_session(path)) for key, path in saved.items()),
+                key=lambda item: item[2],
+                reverse=True,
             )
+            context["resume_open"] = request.query_params.get("resume") == "1"
         else:
             directory = directory_for(sid)
             session = load_session(directory)
@@ -350,6 +355,28 @@ def create_app(
     def input_page(request: Request):
         with lock:
             return render(request)
+
+    def delete_saved_session(sid: str):
+        with lock:
+            directory_for(sid)
+            slot = workspace / sid
+            if slot.is_symlink() or deleted.is_symlink():
+                raise HTTPException(409, "This session cannot be deleted")
+            try:
+                deleted.mkdir(exist_ok=True)
+                destination = deleted / sid
+                if destination.exists() or destination.is_symlink():
+                    raise HTTPException(409, "A deleted session already uses this ID")
+                slot.rename(destination)
+            except OSError as error:
+                raise HTTPException(409, "Could not delete the saved session") from error
+        return RedirectResponse("/?resume=1", 303)
+
+    @app.post("/sessions/{sid}/delete")
+    async def delete_session(request: Request, sid: str):
+        async with request.form(max_files=0, max_fields=1) as form:
+            check_form(request, form)
+        return await run_in_threadpool(delete_saved_session, sid)
 
     @app.get("/examples/{name}.png")
     def example_image(name: str):

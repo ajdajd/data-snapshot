@@ -6,6 +6,7 @@ import json
 import math
 import re
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,41 @@ def sessions(workspace: Path) -> dict[str, Path]:
         if ID.fullmatch(path.parents[3].name)
         and path.resolve().is_relative_to(workspace)
     }
+
+
+def saved_session(directory: Path) -> tuple[str, datetime, str]:
+    """Summarize saved work using its latest persisted activity and attribution."""
+    session = load_session(directory)
+    reviewers = [
+        (revision.created_at, revision.author) for revision in session.revisions
+    ]
+    reviewers.extend(
+        (approval.accepted_at, approval.reviewer) for approval in session.acceptances
+    )
+    values_reviews = list(directory.glob("extractions/*/data_review.json"))
+    for path in values_reviews:
+        history = json.loads(path.read_text())
+        reviewers.extend(
+            (revision["saved_at"], revision["reviewer"])
+            for revision in history["revisions"][1:]
+        )
+        reviewers.extend(
+            (approval["reviewed_at"], approval["reviewed_by"])
+            for approval in history.get("approvals", {}).values()
+        )
+        if history.get("reviewed_at") and history.get("reviewed_by"):
+            reviewers.append((history["reviewed_at"], history["reviewed_by"]))
+    activity = [
+        directory / "session.json",
+        directory / "session_name.txt",
+        directory / "review_feedback.json",
+        *directory.glob("proposals/*/run.json"),
+        *directory.glob("extractions/*/run.json"),
+        *values_reviews,
+    ]
+    modified = max(path.stat().st_mtime for path in activity if path.is_file())
+    reviewer = max(reviewers, default=("", "—"))[1]
+    return session_name(directory), datetime.fromtimestamp(modified, timezone.utc), reviewer
 
 
 def initialize_ledger(ledger: Path) -> None:

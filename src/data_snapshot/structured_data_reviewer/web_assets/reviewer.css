@@ -110,6 +110,31 @@ td, th { text-align: left; vertical-align: top; border-bottom: 1px solid var(--l
 th { background: #f4f8fb; font-weight: 650; }
 .request-list th { position: sticky; top: 0; }
 .amount { text-align: right; font-variant-numeric: tabular-nums; }
+#resume { width: min(880px, calc(100% - 1rem)); }
+#resume .table-wrap { max-height: min(65vh, 35rem); margin-top: .75rem; }
+.resume-table :is(th, td), .values :is(th, td) { border-bottom-color: #e4ebf3; }
+.resume-table th, .values th { background: white; border-bottom-color: var(--line); font-size: .9rem; }
+.resume-table td, .values td { padding-block: .55rem; }
+.resume-table td:first-child a { font-weight: 650; }
+.resume-table th { position: sticky; top: 0; z-index: 1; }
+.resume-table :is(th, td) { vertical-align: middle; }
+.resume-table time { white-space: nowrap; }
+.resume-table :is(th, td):last-child { width: 1%; text-align: center; white-space: nowrap; }
+.resume-table th button { color: inherit; font-weight: inherit; white-space: nowrap; }
+.resume-table th[aria-sort=ascending] button::after { content: " ▲"; }
+.resume-table th[aria-sort=descending] button::after { content: " ▼"; }
+.session-delete { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; border-color: transparent; color: #a12c35; }
+.session-delete:hover:not(:disabled) { background: #fcebef; }
+.stage-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .65rem; }
+.masthead-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .45rem; }
+.masthead .guide-link { background: transparent; border-color: #a0bace; color: #edf5ff; font-size: .9rem; font-weight: 400; white-space: nowrap; padding: .35rem .75rem; }
+.masthead .guide-link:hover:not(:disabled) { background: rgba(255, 255, 255, .14); }
+.review-guide { max-height: calc(100dvh - 2rem); padding: clamp(1rem, 3vw, 1.8rem); border-radius: var(--card-radius); }
+.review-guide section { margin-top: .85rem; }
+.review-guide section + section { border-top: 1px solid var(--line); padding-top: .75rem; }
+.review-guide section ul { margin: .35rem 0 0; padding-inline-start: 1.35rem; }
+.review-guide li + li { margin-top: .35rem; }
+.review-guide form { margin-top: 1.5rem; }
 .identity { align-items: end; margin-bottom: 1rem; }
 .identity form { align-items: end; flex: 1 1 32rem; min-width: 0; }
 .session-name { flex: 1 1 14rem; min-width: 0; max-width: 36rem; }
@@ -189,6 +214,10 @@ th { background: #f4f8fb; font-weight: 650; }
 .values input { min-width: 7rem; }
 .values select { min-width: 7rem; }
 .values th { min-width: 6rem; }
+.values th.value-key { min-width: 7.5rem; }
+.values :is(input, select):where([data-observation] > tr:first-child *) { border-color: #dce5ee; background: #fbfcfe; }
+.values :is(input, select):where([data-observation] > tr:first-child *):is(:hover, :focus) { border-color: #8faecb; background: white; }
+.value-edit input[type=number] { text-align: right; font-variant-numeric: tabular-nums; }
 .evidence-cell { width: 1%; vertical-align: middle; }
 .evidence-toggle summary { white-space: nowrap; font-size: .88rem; }
 .evidence-toggle:not([open]) summary span:nth-child(2),
@@ -217,7 +246,7 @@ th { background: #f4f8fb; font-weight: 650; }
 .value-edit:not([data-corrected]) .restore-value { visibility: hidden; }
 .value-edit[data-corrected] input { background: #fff0d3; border-color: #d9ad57; }
 @media (max-width: 850px) { .review-layout { grid-template-columns: minmax(0,1fr); } .source { position: static; } }
-@media (max-width: 580px) { .masthead nav { order: 1; flex-basis: 100%; } .masthead li :is(a,span) { padding-inline: .4rem; } main, .masthead { padding-inline: .65rem; } }
+@media (max-width: 580px) { .masthead { column-gap: .5rem; } .masthead .stage-navigation { order: 1; flex-basis: 100%; } .masthead li :is(a,span) { padding-inline: .4rem; } main, .masthead { padding-inline: .65rem; } }
 @media (pointer:coarse) {
   :is(button,summary,.inline) { min-height: 44px; }
   .info, .restore-value, .revision-history-button { min-width: 44px; }
