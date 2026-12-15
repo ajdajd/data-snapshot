@@ -154,6 +154,10 @@ def create_app(
         set_reviewer_cookie(response, paid_cookie_name, "on" if selected else "off")
         return response
 
+    def has_pending_feedback(review: dict) -> bool:
+        draft = review["draft"]
+        return bool(review["pending"] or draft.comments or draft.answers or draft.unknown)
+
     def render(
         request: Request,
         stage="input",
@@ -230,9 +234,12 @@ def create_app(
                     request.query_params.get("edit") == "1"
                     or bool(posted and posted.get("action") == "save-model")
                 )
+                editor_warning = editing and has_pending_feedback(review)
+                editing = editing and not editor_warning
                 context.update(
                     **review,
                     editing=editing,
+                    editor_warning=editor_warning,
                     dataset_names=(
                         [
                             f"{component.name} — {result.name}"
@@ -434,13 +441,7 @@ def create_app(
             )
         base = review["base"] or "initial"
         if action == "save-model":
-            if pending or any(
-                (
-                    review["draft"].comments,
-                    review["draft"].answers,
-                    review["draft"].unknown,
-                )
-            ):
+            if has_pending_feedback(review):
                 raise ValueError(
                     "Resolve the pending feedback before saving direct edits."
                 )

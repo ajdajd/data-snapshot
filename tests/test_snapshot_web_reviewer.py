@@ -109,7 +109,7 @@ def test_model_summary_shows_context_status_and_preserves_scope(tmp_path):
             re.DOTALL,
         )
     )
-    assert '<span class="model-badge">Unknown</span>' in contexts["Amount unit"]
+    assert '<span class="model-badge caution">Unknown</span>' in contexts["Amount unit"]
     assert '<span class="model-badge">Not applicable</span>' in contexts["Scale"]
     assert (
         '<span class="model-badge">Reviewer supplied</span>' in contexts["Data source"]
@@ -128,8 +128,10 @@ def test_model_summary_shows_context_status_and_preserves_scope(tmp_path):
         "Table row is Agriculture or Manufacturing · Mean only",
         "Table row is Remittances · Median only",
     ]
-    assert '<span class="model-badge">Number</span>' in page.text
-    assert "Estimates allowed. Estimated values are marked." in page.text
+    assert '<span class="model-badge number">Number</span>' in page.text
+    assert '<span class="model-badge allow_estimates">Estimates allowed</span>' in page.text
+    assert "Estimated values are marked." in page.text
+    assert "<summary>Source evidence</summary>" in page.text
 
 
 def test_dataset_preview_matches_export_after_model_revision(tmp_path):
@@ -401,6 +403,10 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         assert saved.status_code == 200 and "version" in saved.json()
         proposal = browser.get(model_url)
         assert "Use a shorter title</textarea>" in proposal.text
+        blocked_editor = browser.get(model_url + "?edit=1")
+        assert 'id="model-editor"' not in blocked_editor.text
+        assert "Resolve pending feedback before opening Advanced editor." in blocked_editor.text
+        assert f'href="{model_url}?edit=1">Advanced editor</a>' in blocked_editor.text
         assert (
             model_post(proposal, "accept", comments="Use a shorter title").status_code
             == 400
@@ -416,6 +422,10 @@ def test_offline_web_reviewer(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
             < comparison.text.index("What will be extracted")
         )
         assert len(calls) == 2
+        blocked_editor = browser.get(model_url + "?edit=1")
+        assert 'id="model-editor"' not in blocked_editor.text
+        assert "Changes to review" in blocked_editor.text
+        assert re.search(r'id="advanced-editor-warning"[^>]*hidden', blocked_editor.text) is None
         applied = model_post(
             comparison, "apply", proposal=hidden(comparison, "proposal")
         )

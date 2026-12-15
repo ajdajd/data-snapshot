@@ -58,16 +58,24 @@ const setup = document.getElementById("setup");
 if (setup) {
   const snapshot = setup.elements.snapshot;
   const modes = [...document.querySelectorAll('[name="example"]')];
+  const panel = document.getElementById("snapshot-setup");
   const selected = document.getElementById("selected-example");
+  const preview = document.getElementById("setup-preview");
+  const image = preview.querySelector("img");
   const generate = setup.querySelector("[data-loading]");
+  let uploadURL;
   function showSelection() {
     const example = modes.find(input => input.checked);
-    for (const preview of document.querySelectorAll("[data-example]")) {
-      preview.hidden = preview.dataset.example !== example?.value;
-    }
-    selected.hidden = !example;
-    selected.textContent = example ? `Selected snapshot: ${example.dataset.title}` : "";
-    setPaidButton(generate, Boolean(example || snapshot.files.length));
+    const file = snapshot.files[0];
+    if (uploadURL) URL.revokeObjectURL(uploadURL);
+    uploadURL = file ? URL.createObjectURL(file) : undefined;
+    const source = example?.closest("label").querySelector("img").src || uploadURL;
+    panel.hidden = !source;
+    preview.hidden = !source;
+    if (source) image.src = source;
+    else image.removeAttribute("src");
+    selected.textContent = example?.dataset.title || file?.name || "";
+    setPaidButton(generate, Boolean(source));
   }
   for (const mode of modes) {
     mode.addEventListener("change", () => {
@@ -121,6 +129,7 @@ window.addEventListener("beforeunload", event => {
   if (!leaving && drafts.some(dirty)) event.preventDefault();
 });
 document.addEventListener("click", event => {
+  if (event.defaultPrevented) return;
   const link = event.target.closest("a[href]");
   if (!link || link.hasAttribute("data-draft-ignore")) return;
   if (link.hasAttribute("data-discard")) {
@@ -190,12 +199,22 @@ if (feedback) {
   const send = feedback.querySelector('[value="feedback"]');
   const canAccept = accept && !accept.disabled;
   const canSend = !send.hasAttribute("data-paid-pending");
-  function refreshFeedback() {
-    const hasFeedback = [...feedback.querySelectorAll("textarea,input[type=checkbox]")].some(field =>
+  const editorWarning = document.getElementById("advanced-editor-warning");
+  function hasFeedback() {
+    return [...feedback.querySelectorAll("textarea,input[type=checkbox]")].some(field =>
       !field.matches(":disabled") && (field.type === "checkbox" ? field.checked : field.value.trim()));
-    if (canAccept) accept.disabled = hasFeedback;
-    setPaidButton(send, canSend && (!accept || hasFeedback));
   }
+  function refreshFeedback() {
+    const hasDraft = hasFeedback();
+    if (canAccept) accept.disabled = hasDraft;
+    setPaidButton(send, canSend && (!accept || hasDraft));
+  }
+  document.getElementById("advanced-editor")?.addEventListener("click", event => {
+    if (canSend && !hasFeedback()) return;
+    event.preventDefault();
+    editorWarning.hidden = false;
+    editorWarning.focus();
+  });
   async function saveFeedback() {
     if (!dirty(feedback)) return;
     const sent = snapshot(feedback);
@@ -223,6 +242,7 @@ if (feedback) {
   feedback.addEventListener("input", () => {
     syncQuestionInputs();
     refreshFeedback();
+    if (editorWarning && canSend && !hasFeedback()) editorWarning.hidden = true;
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { pendingSave = pendingSave.then(saveFeedback); }, 400);
   });
