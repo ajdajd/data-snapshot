@@ -68,6 +68,7 @@ def create_app(
     paid: bool = False,
     client: Any = None,
     allowed_hosts: tuple[str, ...] = ("127.0.0.1", "localhost"),
+    embedded_https: bool = False,
 ) -> FastAPI:
     workspace, ledger = workspace.resolve(), ledger.resolve()
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -79,6 +80,22 @@ def create_app(
     )
     lock = threading.Lock()
     have_docling = find_spec("docling") is not None
+    cookie_prefix = "__Host-" if embedded_https else ""
+    csrf_cookie_name = f"{cookie_prefix}reviewer_csrf"
+    paid_cookie_name = f"{cookie_prefix}reviewer_paid"
+
+    def set_reviewer_cookie(response: Response, name: str, value: str) -> None:
+        response.set_cookie(
+            name,
+            value,
+            httponly=True,
+            secure=embedded_https,
+            samesite="none" if embedded_https else "strict",
+        )
+        if embedded_https:
+            # Starlette's partitioned cookie option requires Python 3.14 or newer.
+            header, cookie = response.raw_headers[-1]
+            response.raw_headers[-1] = (header, cookie + b"; Partitioned")
 
     def directory_for(sid: str) -> Path:
         directory = workflow.sessions(workspace).get(sid)
@@ -87,7 +104,7 @@ def create_app(
         return directory
 
     def paid_selected(request: Request) -> bool:
-        return request.cookies.get("reviewer_paid", "on" if paid else "off") == "on"
+        return request.cookies.get(paid_cookie_name, "on" if paid else "off") == "on"
 
     def paid_block(blocked: str) -> str:
         if client is None and not os.getenv("OPENROUTER_API_KEY"):
@@ -102,7 +119,7 @@ def create_app(
             raise ValueError(reason)
 
     def csrf_cookie(request: Request) -> str:
-        token = request.cookies.get("reviewer_csrf", "")
+        token = request.cookies.get(csrf_cookie_name, "")
         return token if workflow.ID.fullmatch(token) else ""
 
     def check_form(request: Request, form: Any) -> None:
@@ -134,12 +151,7 @@ def create_app(
                 "message": blocker if selected else PAID_OFF,
             }
         )
-        response.set_cookie(
-            "reviewer_paid",
-            "on" if selected else "off",
-            httponly=True,
-            samesite="strict",
-        )
+        set_reviewer_cookie(response, paid_cookie_name, "on" if selected else "off")
         return response
 
     def render(
@@ -314,9 +326,7 @@ def create_app(
             status_code=400 if context["error"] else 200,
         )
         if not csrf_cookie(request):
-            response.set_cookie(
-                "reviewer_csrf", token, httponly=True, samesite="strict"
-            )
+            set_reviewer_cookie(response, csrf_cookie_name, token)
         response.headers["Cache-Control"] = "no-store"
         return response
 

@@ -591,6 +591,37 @@ def test_request_history_keeps_session_name_after_workspace_move(tmp_path):
     assert "unresolved" in blocker
 
 
+def test_embedded_reviewer_cookies_preserve_csrf_and_paid_selection(tmp_path):
+    ledger = tmp_path / "spend.jsonl"
+    workflow.initialize_ledger(ledger)
+    app = web.create_app(
+        tmp_path / "sessions",
+        ledger,
+        client=object(),
+        allowed_hosts=("reviewer.example",),
+        embedded_https=True,
+    )
+    with TestClient(app, base_url="https://reviewer.example") as browser:
+        root = browser.get("/")
+        attributes = {"httponly", "secure", "samesite=none", "partitioned", "path=/"}
+        cookie = root.headers["set-cookie"].lower().split("; ")
+        assert cookie[0].startswith("__host-reviewer_csrf=")
+        assert attributes <= set(cookie[1:])
+
+        rejected = browser.post(
+            "/paid-actions", data={"csrf": "a" * 32, "enabled": "true"}
+        )
+        assert rejected.status_code == 403
+        toggle = browser.post(
+            "/paid-actions", data={"csrf": hidden(root, "csrf"), "enabled": "true"}
+        )
+        assert toggle.status_code == 200 and toggle.json()["selected"]
+        cookie = toggle.headers["set-cookie"].lower().split("; ")
+        assert cookie[0] == "__host-reviewer_paid=on"
+        assert attributes <= set(cookie[1:])
+        assert 'aria-checked="true"' in browser.get("/").text
+
+
 def test_ledger_pending_charge_is_not_displayed_as_zero(tmp_path):
     journal = tmp_path / "spend.jsonl"
     assert workflow.request_history(journal, {})[0] == "Unavailable"
