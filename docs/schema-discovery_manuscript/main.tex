@@ -81,7 +81,7 @@ The proposed methodology adapts established ideas from metadata profile developm
 
 Metadata standards provide descriptive frameworks through which digital resources can be organized, discovered, exchanged, and preserved~\citep{gilliland2008}. Application-profile guidance further distinguishes the characterization of the resources being described, the selection and definition of metadata terms, the design of metadata records and constraints, and the documentation of usage rules~\citep{coyle2009applicationprofiles}. These activities provide a useful foundation for operational metadata schema development.
 
-Existing metadata vocabularies nevertheless do not remove the need for application-specific design. A target artifact class may require terms drawn from several sources, locally defined terms, constraints, and usage guidance assembled into a coherent operational specification~\citep{greenberg2005,coyle2009applicationprofiles}. The problem addressed here is therefore not the absence of relevant metadata concepts, but the absence, at the outset of the work, of a directly adoptable metadata schema for data snapshots as defined in this study.
+Reusing established metadata terms where their definitions fit the intended descriptive requirements can facilitate semantic interoperability across metadata applications~\citep{coyle2009applicationprofiles}. Dublin Core offers a general-purpose starting point for resource description~\citep{dcmi2020terms}, while domain-specific standards provide terms for more specialized requirements. An operational specification can combine terms from several sources with local definitions, constraints, and usage guidance~\citep{greenberg2005,coyle2009applicationprofiles}. At the outset of this work, however, no directly adoptable schema had been identified for data snapshots as defined in this study.
 
 The resulting Data Snapshot Metadata Schema is presented as a dedicated operational specification for this artifact class rather than as a community standard. The proposed methodology includes standards-informed refinement of the validated schema, while community governance and formal standardization remain separate processes.
 
@@ -94,6 +94,8 @@ LLM-assisted ontology learning provides a second methodological foundation. LLMs
 Together, these studies show how LLMs can support progressively more formal knowledge-representation tasks, from term typing and taxonomy construction to ontology reuse, verification, and repair.
 
 \cite{ding2026ontology} find that expert involvement becomes increasingly important as ontology work progresses from term extraction toward hierarchy and relation specification. \cite{li2026ontologyreview} similarly identify broad use of LLMs across ontology-engineering activities alongside limited human evaluation and inconsistent validation practices. These findings support assigning exploratory discovery and abstraction to the LLM while retaining human responsibility for conceptual boundaries, consolidation decisions, and operational schema design.
+
+Beyond formal ontologies, knowledge organization systems such as taxonomies and thesauri provide structured vocabularies for organizing and describing information resources. These systems can represent hierarchical and associative relationships between concepts, as well as their preferred and alternative labels. The W3C Simple Knowledge Organization System (SKOS) provides a common model for representing and sharing such vocabularies~\citep{miles2009skos}.  One example is the European Language Social Science Thesaurus (ELSST), a multilingual thesaurus published by CESSDA and its service providers to support data discovery in the social sciences~\citep{cessda2026elsst}.
 
 \subsection{Open schema induction and knowledge graph construction}
 
@@ -152,7 +154,7 @@ Metadata is descriptive information about a data snapshot. It consists of proper
 
 \paragraph{Metadata concept inventory}
 
-A metadata concept inventory is an intermediate knowledge artifact used in this methodology. It records canonical metadata concepts together with definitions, rationales, representative discovered fields, and expert decisions to retain, merge, or exclude concepts. It supports conceptual consolidation and review before the concepts are translated into operational metadata fields. The inventory differs from an ontology in that it does not assert a class hierarchy, formal semantic relations, axioms, or instances~\citep{uschold&gruninger1996,noy&mcguinness2001}.
+A metadata concept inventory is an intermediate knowledge artifact used in this methodology. It records canonical metadata concepts together with definitions, rationales, representative discovered fields, and expert decisions to retain, merge, or exclude concepts. It supports conceptual consolidation and review before the concepts are translated into operational metadata fields. Unlike controlled vocabularies used to standardize field values, the metadata concept inventory identifies and consolidates concepts that inform the design of metadata fields. It does not formalize these concepts as a taxonomy, thesaurus, or ontology~\citep{miles2009skos, uschold&gruninger1996,noy&mcguinness2001}.
 
 \paragraph{Metadata schema}
 
