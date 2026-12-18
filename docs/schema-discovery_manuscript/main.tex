@@ -45,7 +45,7 @@ District of Columbia, USA \\
 
 \begin{abstract}
 
-Developing an operational metadata schema for an emerging multimodal artifact class presents a bootstrapping problem: the schema is needed to support systematic metadata extraction, yet the descriptive requirements that should define that schema are not known in advance. We present an artifact-driven, human-in-the-loop methodology that develops an operational schema through explicit, evidence-preserving semantic transformations connected by intermediate knowledge artifacts. Within this workflow, multimodal LLMs support artifact interpretation, semantic synthesis, comparison, and standards research, while human experts retain responsibility for conceptual boundaries, operational design, validation, and final refinement decisions. As a case study, we apply the methodology to 210 data snapshots---analytical artifacts extracted from institutional documents---and evaluate the resulting schema on a separate held-out collection. Held-out validation provided bounded evidence that the accepted metadata requirements remained adequate for the tested collections, while standards-informed refinement improved terminology and representation and produced the final 37-field Data Snapshot Metadata Schema. The source code is available at https://github.com/worldbank/ai4data/tree/main/experimental/schema-development.
+Developing an operational metadata schema for an emerging multimodal artifact class presents a bootstrapping problem: the schema is needed to support systematic metadata extraction, yet the descriptive requirements that should define that schema are not known in advance. We present an artifact-driven, human-in-the-loop methodology that develops an operational schema through explicit, evidence-preserving semantic transformations connected by intermediate knowledge artifacts. Within this workflow, multimodal LLMs support artifact interpretation, semantic synthesis, comparison, and standards research, while human experts retain responsibility for conceptual boundaries, operational design, validation, and final refinement decisions. As a case study, we apply the methodology to 210 data snapshots---data artifacts extracted from institutional documents---and evaluate the resulting schema on a separate held-out collection. Held-out validation provided bounded evidence that the accepted metadata requirements remained adequate for the tested collections, while standards-informed refinement improved terminology and representation and produced the final 37-field Data Snapshot Metadata Schema. The source code is available at https://github.com/worldbank/ai4data/tree/main/experimental/schema-development.
 
 \end{abstract}
 
@@ -53,9 +53,9 @@ Developing an operational metadata schema for an emerging multimodal artifact cl
 
 Metadata provides the descriptive foundation that enables digital resources to be organized, discovered, exchanged, and reused~\citep{gilliland2008}. Well-designed metadata schemas support consistent annotation, interoperability, retrieval, provenance tracking, and downstream analytical workflows across heterogeneous information systems~\citep{metadatainteroperability2006}. For mature domains, such schemas typically emerge through years of community collaboration, iterative refinement, and the gradual convergence of expert knowledge into widely adopted metadata standards~\citep{caplan2003}.
 
-Recent advances in document understanding and multimodal information systems have made it increasingly feasible to extract analytical artifacts embedded within documents---such as statistical tables, charts, maps, dashboards, and monitoring frameworks---as standalone information objects that can be indexed, retrieved, and managed independently of their source documents~\citep{wang2025,dy2026}. These artifacts require metadata describing their analytical content, structure, and context rather than only the source documents' bibliographic properties~\citep{gilliland2008}. Existing metadata vocabularies may provide applicable terms, but an artifact class may still require a dedicated profile that selects, supplements, constrains, and documents those terms for operational use~\citep{greenberg2005,coyle2009applicationprofiles}.
+Recent advances in document understanding and multimodal information systems have made it increasingly feasible to extract data artifacts such as statistical tables, charts, maps, dashboards, and monitoring frameworks from documents~\citep{wang2025,dy2026}. These artifacts can be indexed, retrieved, and managed individually while retaining their relationship to the source document. Metadata about their descriptive or analytical content, structure, and context complements the source document's bibliographic description~\citep{gilliland2008}. Existing metadata vocabularies may provide applicable terms, but an artifact class may still require a dedicated profile that selects, supplements, constrains, and documents those terms for operational use~\citep{greenberg2005,coyle2009applicationprofiles}.
 
-Our broader research investigates one such class of artifacts, which we refer to as \emph{data snapshots}: semantically meaningful analytical artifacts extracted from institutional documents and managed as independent information objects~\citep{dy2026}. Developing a metadata extraction and retrieval pipeline for these artifacts required a metadata schema capable of describing the snapshots themselves rather than only their source documents.
+Our broader research investigates \emph{data snapshots}: data artifacts extracted from bounded regions of document pages and containing structured or semi-structured information intended for analytical interpretation or operational reuse~\citep{dy2026}. Developing a metadata extraction and retrieval pipeline for these artifacts required a metadata schema capable of describing the snapshots themselves rather than only their source documents.
 
 At the outset of this work, no dedicated operational metadata schema or directly adoptable metadata profile had been identified for data snapshots as defined here. Before metadata could be extracted systematically, the relevant descriptive requirements therefore had to be identified, consolidated, and organized into an artifact-specific specification. This requirement raised the central question addressed here: how can an operational metadata schema be systematically developed when representative artifacts must provide the evidence for determining what the schema should describe?
 
@@ -87,7 +87,7 @@ The resulting Data Snapshot Metadata Schema is presented as a dedicated operatio
 
 \subsection{LLM-assisted schema discovery and ontology learning}
 
-LLMs4SchemaDiscovery presents an iterative human-in-the-loop workflow for deriving scientific schemas from text through seed-schema construction, expert feedback, corpus expansion, and ontology grounding~\citep{sadruddin2025schemadiscovery}. Our setting differs in both input modality and workflow organization: schema evidence is derived from multimodal analytical artifacts, observations are generated independently for each snapshot, and deterministic field profiles aggregate local evidence before concepts are consolidated.
+LLMs4SchemaDiscovery presents an iterative human-in-the-loop workflow for deriving scientific schemas from text through seed-schema construction, expert feedback, corpus expansion, and ontology grounding~\citep{sadruddin2025schemadiscovery}. Our setting differs in both input modality and workflow organization: schema evidence is derived from data snapshots, observations are generated independently for each snapshot, and deterministic field profiles aggregate local evidence before concepts are consolidated.
 
 LLM-assisted ontology learning provides a second methodological foundation. LLMs4OL decomposes ontology learning into tasks such as term typing, taxonomy discovery, and non-taxonomic relation extraction~\citep{giglou2023llms4ol}. NeOn-GPT embeds LLM prompting within a staged ontology-development methodology and produces formal ontologies from domain descriptions and competency questions~\citep{fathallah2025neongpt}; its extended version adds ontology reuse together with automated verification and repair~\citep{fathallah2026extended}. OntoGenix similarly provides a structured dataset-to-ontology workflow that includes ontology planning and construction as well as mappings and RDF generation~\citep{valcalvo2025ontogenix}.
 
@@ -136,11 +136,11 @@ Table~\ref{tab:positioning} summarizes the methodological contributions adopted 
 
 Before presenting the proposed methodology, we establish the conceptual framework that underpins the remainder of the paper. In particular, we distinguish among \emph{metadata}, \emph{metadata concept inventory}, and \emph{metadata schema}. We then define how \emph{metadata schema development} is used in this paper and formulate the problem addressed by the methodology.
 
-\subsection{Data snapshots as independent information objects}
+\subsection{Data snapshots as individually managed information objects}
 
-A \emph{data snapshot} is a semantically meaningful analytical artifact extracted from a document page and treated as an independent information object~\citep{dy2026}. Examples include statistical tables, charts, maps, dashboards, monitoring frameworks, and composite analytical figures. Representative examples are provided in Appendix~\ref{appendix:datasnapshots}. Unlike document pages, data snapshots encapsulate specific analytical content and are often reused, searched, or interpreted independently of their source documents. Treating each data snapshot as an independent information object enables metadata to be assigned at the level where the analytical content is expressed, rather than inherited solely from the source document.
+A \emph{data snapshot} is a semantically meaningful data artifact extracted from a bounded region of a document page and containing structured or semi-structured information intended for analytical interpretation or operational reuse~\citep{dy2026}. It can include titles, legends, captions, footnotes, and other visual elements needed to interpret the artifact. Examples include statistical tables, charts, maps, dashboards, monitoring frameworks, and composite figures. Appendix~\ref{appendix:datasnapshots} provides representative examples. Managing snapshots individually allows metadata to describe the content of each artifact and supports snapshot-level indexing and retrieval. Each snapshot retains a provenance relationship to its source document, and interpretation or reuse may still require consulting that document.
 
-Conventional document-level metadata such as title, author, publication date, or organization provides valuable context about the source document but is insufficient to describe the analytical content of individual data snapshots. For example, multiple data snapshots within the same report may describe different indicators, geographic regions, populations, or time periods while sharing identical document metadata. Effective organization, retrieval, and downstream analysis therefore require metadata that describes the snapshots themselves rather than only the documents from which they were extracted.
+Conventional document-level metadata such as title, author, publication date, or organization provides valuable context about the source document but is insufficient to describe the content of individual data snapshots. For example, multiple data snapshots within the same report may describe different indicators, geographic regions, populations, or time periods while sharing identical document metadata. Effective organization, retrieval, and downstream analysis therefore require metadata that describes the snapshots themselves rather than only the documents from which they were extracted.
 
 \subsection{Conceptual distinctions}
 
@@ -148,7 +148,7 @@ Building on the definition of a data snapshot, we distinguish three closely rela
 
 \paragraph{Metadata}
 
-Metadata is descriptive information about a data snapshot. It consists of properties that help identify, interpret, organize, retrieve, or manage a snapshot~\citep{gilliland2008}. Examples include the analytical indicator represented, geographic coverage, temporal coverage, visualization type, source organization, and other descriptive attributes. Metadata primarily answers the question: "What does this snapshot represent?"
+Metadata is descriptive information about a data snapshot. It consists of properties that help identify, interpret, organize, retrieve, or manage a snapshot~\citep{gilliland2008}. Examples include the indicator represented, geographic coverage, temporal coverage, visualization type, source organization, and other descriptive attributes. Metadata primarily answers the question: "What does this snapshot represent?"
 
 \paragraph{Metadata concept inventory}
 
@@ -169,7 +169,7 @@ Figure~\ref{fig:conceptual_relationship} summarizes the relationships among thes
 
 \subsection{Scope}
 
-The proposed methodology addresses the development of an operational metadata schema for a class of multimodal analytical artifacts that lacks a dedicated schema or directly adoptable metadata profile. Existing standards and vocabularies may still provide applicable terms. The task is to identify, consolidate, define, and operationalize descriptive requirements grounded in representative artifacts.
+The proposed methodology addresses the development of an operational metadata schema for a class of multimodal artifacts that lacks a dedicated schema or directly adoptable metadata profile. Existing standards and vocabularies may still provide applicable terms. The task is to identify, consolidate, define, and operationalize descriptive requirements grounded in representative artifacts.
 
 Schema design first produces an operational representation whose coverage is assessed against held-out artifacts. Standards-informed refinement then compares the validated schema with relevant standards and application-profile practices and incorporates human-approved changes that preserve the artifact-derived requirements. The endpoint of the methodology is therefore a standards-informed operational metadata schema accompanied by held-out validation evidence, a standards crosswalk, and a record of human adjudication decisions. Metadata extraction and downstream applications remain outside the scope of this work, as do subsequent activities that adapt the schema to a particular machine-readable implementation.
 
@@ -180,7 +180,7 @@ Schema development for established resource types can draw on mature standards, 
 We therefore consider the following problem:
 
 \begin{quote}
-Given a representative collection of multimodal analytical artifacts for which no dedicated operational metadata schema exists, how can an operational metadata schema be systematically developed from artifact-level evidence?
+Given a representative collection of multimodal artifacts for which no dedicated operational metadata schema exists, how can an operational metadata schema be systematically developed from artifact-level evidence?
 \end{quote}
 
 This problem presents five challenges. First, the relevant metadata space is initially unknown. Second, artifact-level observations are heterogeneous and local; they must be aggregated and consolidated while retaining traceability to their source artifacts. Third, the resulting concept inventory must be translated into fields, definitions, and guidance suitable for consistent use. Operational design must balance annotation consistency, retrieval utility, usability, and maintainability. Fourth, the completed schema must be evaluated on held-out artifacts without treating every rare semantic distinction as evidence for a new field. Finally, standards-informed refinement must improve terminology and representation without displacing requirements established from the artifacts themselves.
@@ -190,7 +190,7 @@ We address these challenges by decomposing metadata schema development into a se
 \section{Methodology}
 \label{sec:methodology}
 
-This section presents a reusable methodology for developing an operational metadata schema for multimodal analytical artifacts that lack a dedicated schema or directly adoptable metadata profile. It decomposes schema development into a sequence of evidence-preserving semantic transformations connected by explicit intermediate knowledge artifacts. LLMs support selected discovery, consolidation, and assessment tasks, with multimodal capabilities used for image-based discovery and validation; human experts retain responsibility for conceptual and operational decisions.
+This section presents a reusable methodology for developing an operational metadata schema for multimodal artifacts that lack a dedicated schema or directly adoptable metadata profile. It decomposes schema development into a sequence of evidence-preserving semantic transformations connected by explicit intermediate knowledge artifacts. LLMs support selected discovery, consolidation, and assessment tasks, with multimodal capabilities used for image-based discovery and validation; human experts retain responsibility for conceptual and operational decisions.
 
 The stages separate metadata discovery, field profile aggregation, canonical metadata concept synthesis, expert concept refinement, concept coverage assessment, metadata schema design and specification, schema validation, and standards-informed schema refinement. This decomposition makes each transformation independently reviewable and preserves traceability from the final operational schema to the artifacts and standards that informed it. Table~\ref{tab:methodology_summary} summarizes the workflow.
 
@@ -274,9 +274,9 @@ The methodology progressively transforms artifact-level observations into a shar
 
 \subsection{Metadata discovery}
 
-The objective of metadata discovery is to identify candidate descriptive properties evidenced in representative analytical artifacts. This stage emphasizes discovery breadth rather than semantic precision and therefore retains potentially useful metadata observations even when they may later prove redundant, ambiguous, or outside the final schema's scope.
+The objective of metadata discovery is to identify candidate descriptive properties evidenced in representative multimodal artifacts. This stage emphasizes discovery breadth rather than semantic precision and therefore retains potentially useful metadata observations even when they may later prove redundant, ambiguous, or outside the final schema's scope.
 
-This stage begins with a representative sample of multimodal analytical artifacts drawn from the target domain. The methodology assumes that the sample captures the diversity of artifact types, reporting styles, and semantic content expected in downstream applications.
+This stage begins with a representative sample of multimodal artifacts drawn from the target domain. The methodology assumes that the sample captures the diversity of artifact types, reporting styles, and semantic content expected in downstream applications.
 
 Each artifact is processed independently using a multimodal LLM, which proposes candidate metadata fields from the artifact's visual and textual content rather than selecting from a predefined vocabulary. Independent processing prevents early convergence toward a shared vocabulary and limits influence from previously processed artifacts. Redundancy and semantic overlap are therefore intentional: candidate fields may use synonymous terms, reflect different levels of abstraction, or represent concepts later excluded from the final schema.
 
@@ -369,15 +369,15 @@ This section applies the proposed methodology to develop the Data Snapshot Metad
 
 \subsection{Artifact type}
 
-The case study focuses on \emph{data snapshots}: semantically meaningful analytical artifacts extracted from institutional PDF documents and managed as independent information objects. Data snapshots preserve their analytical meaning outside the context of their source documents and therefore require metadata describing the snapshot itself rather than only its source document.
+The case study focuses on \emph{data snapshots}: semantically meaningful data artifacts extracted from bounded regions of institutional PDF pages and containing structured or semi-structured information intended for analytical interpretation or operational reuse~\citep{dy2026}. Each snapshot serves as the unit of description for metadata extraction and for applications such as indexing, retrieval, and comparison. Source-document context can inform the description where relevant.
 
-Typical data snapshots include statistical tables, analytical charts, geospatial maps, monitoring dashboards, financial summaries, composite figures, and other visual analytical objects containing textual, numerical, and spatial information. Additional examples of data snapshots are provided in Appendix~\ref{appendix:datasnapshots}.
+Typical data snapshots include statistical tables, charts, geospatial maps, monitoring dashboards, financial summaries, composite figures, and other data artifacts containing textual, numerical, and spatial information. Additional examples of data snapshots are provided in Appendix~\ref{appendix:datasnapshots}.
 
-Prior work treats data snapshots as independent information objects to support retrieval, indexing, comparison, and metadata extraction at the level of the analytical artifact~\citep{dy2026}. At the outset of this study, no directly adoptable metadata schema had been identified for data snapshots as defined here. This made them an appropriate case for artifact-driven metadata schema development.
+At the outset of this study, no directly adoptable metadata schema had been identified for data snapshots as defined here. This made them an appropriate case for artifact-driven metadata schema development.
 
 \subsection{Case study dataset}
 
-Representative data snapshots were sampled from three institutional document corpora introduced in \cite{dy2026}, spanning humanitarian reporting, academic policy research, and development project operations. The corpora differ substantially in document structure, visualization conventions, and reporting style, providing a diverse collection of analytical artifacts for metadata discovery.
+Representative data snapshots were sampled from three institutional document corpora introduced in \cite{dy2026}, spanning humanitarian reporting, academic policy research, and development project operations. The corpora differ substantially in document structure, visualization conventions, and reporting style, providing diverse examples for metadata discovery.
 
 Within these corpora, data snapshots were extracted from document layout regions classified as either figures or tables. To ensure balanced coverage, sampling was stratified by corpus and artifact category, as summarized in Table~\ref{tab:composition}. Equal representation of figures and tables reduced bias toward the structural characteristics of either visualization type.
 
@@ -978,22 +978,22 @@ This work used OpenAI models at multiple stages of the methodology. In addition,
 \section{Appendix: Representative data snapshots}
 \label{appendix:datasnapshots}
 
-This appendix presents representative examples of the data snapshots used throughout the case study. The examples illustrate the diversity of analytical artifacts encompassed by the term \emph{data snapshot}, including statistical charts, tables, geospatial visualizations, dashboards, and composite analytical figures extracted from institutional PDF documents.
+This appendix presents representative examples of the data snapshots used throughout the case study. The examples illustrate the diversity of data artifacts encompassed by the term \emph{data snapshot}, including statistical charts, tables, geospatial visualizations, dashboards, and composite figures extracted from institutional PDF documents.
 
-The examples are grouped by source corpus. Together they illustrate the range of visualization types, reporting styles, and analytical content encountered during metadata discovery and concept refinement.
+The examples are grouped by source corpus. Together they illustrate the range of visualization types and reporting styles, as well as the descriptive and analytical content encountered during metadata discovery and concept refinement.
 
 \subsection{UNHCR / ReliefWeb}
 
-Figure~\ref{fig:appendix_unhcr_dashboard} illustrates a representative composite analytical dashboard extracted from the UNHCR / ReliefWeb corpus. The snapshot integrates multiple analytical components—including key performance indicators, bar charts, flow diagrams, a geospatial map, and summary statistics—into a single information object, illustrating the heterogeneous visual and semantic content that the proposed metadata schema is intended to describe.
+Figure~\ref{fig:appendix_unhcr_dashboard} illustrates a representative composite dashboard extracted from the UNHCR / ReliefWeb corpus. The snapshot integrates multiple components—including key performance indicators, bar charts, flow diagrams, a geospatial map, and summary statistics—into a single information object, illustrating the heterogeneous visual and semantic content that the proposed metadata schema is intended to describe.
 
 \begin{figure}[!ht]
     \centering
     \includegraphics[width=\textwidth]{data/snapshots/nov_2023_rbsa_population_data_analysis_figure_002.png}
-    \caption{Representative composite analytical dashboard from the UNHCR / ReliefWeb corpus. The snapshot combines multiple visualization types and analytical components within a single data snapshot.}
+    \caption{Representative composite dashboard from the UNHCR / ReliefWeb corpus. The snapshot combines multiple visualization types and summary statistics within a single data snapshot.}
     \label{fig:appendix_unhcr_dashboard}
 \end{figure}
 
-Figure~\ref{fig:appendix_unhcr_table} presents a representative statistical table extracted from the same corpus. Together with the preceding example, it illustrates the diversity of analytical artifact types treated as data snapshots in this work.
+Figure~\ref{fig:appendix_unhcr_table} presents a representative statistical table extracted from the same corpus. Together with the preceding example, it illustrates the diversity of data artifacts treated as data snapshots in this work.
 
 \begin{figure}[!ht]
     \centering
@@ -1004,12 +1004,12 @@ Figure~\ref{fig:appendix_unhcr_table} presents a representative statistical tabl
 
 \subsection{Policy Research Working Papers}
 
-Figure~\ref{fig:appendix_prwp_map} presents a representative geospatial analytical visualization extracted from the Policy Research Working Papers corpus. The example illustrates that data snapshots include thematic maps alongside charts, tables, and other forms of analytical visualization.
+Figure~\ref{fig:appendix_prwp_map} presents a representative geospatial visualization extracted from the Policy Research Working Papers corpus. The example illustrates that data snapshots include thematic maps alongside charts, tables, and other forms of data visualization.
 
 \begin{figure}[!ht]
     \centering
     \includegraphics[width=0.5\textwidth]{data/snapshots/document_13148967_figure_003.png}
-    \caption{Representative geospatial analytical visualization from the Policy Research Working Papers corpus.}
+    \caption{Representative geospatial visualization from the Policy Research Working Papers corpus.}
     \label{fig:appendix_prwp_map}
 \end{figure}
 
@@ -1024,7 +1024,7 @@ Figure~\ref{fig:appendix_prwp_table} presents a representative statistical table
 
 \subsection{Refugee Project Appraisal Documents}
 
-Figure~\ref{fig:appendix_pad_chart} presents a representative multi-panel statistical visualization extracted from a Refugee Project Appraisal Document. The example illustrates the use of coordinated line charts to compare related indicators across multiple categories within a single analytical figure.
+Figure~\ref{fig:appendix_pad_chart} presents a representative multi-panel statistical visualization extracted from a Refugee Project Appraisal Document. The example illustrates how coordinated line charts support comparative analysis of related indicators across categories.
 
 \begin{figure}[!ht]
     \centering
