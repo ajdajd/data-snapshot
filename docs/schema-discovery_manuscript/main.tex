@@ -45,7 +45,7 @@ Developing an operational metadata schema for an emerging multimodal artifact cl
 
 \section{Introduction}
 
-Metadata provides the descriptive foundation that enables digital resources to be organized, discovered, exchanged, and reused~\citep{gilliland2008}. Metadata schemas can support consistent annotation, interoperability, and retrieval across information systems~\citep{metadatainteroperability2006}. Provenance metadata can document the origins and context of resources used in downstream analytical workflows~\citep{gilliland2008}. For mature domains, such schemas typically emerge through years of community collaboration, iterative refinement, and the gradual convergence of expert knowledge into widely adopted metadata standards~\citep{caplan2003}.
+Metadata provides the descriptive foundation that enables digital resources to be organized, discovered, exchanged, and reused~\citep{gilliland2008}. Well-designed metadata schemas can support consistent annotation, interoperability, and retrieval across heterogeneous information systems~\citep{metadatainteroperability2006}, while documenting the origins and context of resources for downstream analytical workflows~\citep{gilliland2008}. For mature domains, such schemas typically emerge through years of community collaboration, iterative refinement, and the gradual convergence of expert knowledge into widely adopted metadata standards~\citep{caplan2003}.
 
 Recent advances in document understanding and multimodal information systems have made it increasingly feasible to extract data artifacts such as statistical tables, charts, maps, dashboards, and monitoring frameworks from documents~\citep{wang2025,dy2026}. These artifacts can be indexed, retrieved, and managed individually while retaining their relationship to the source document. Metadata describing each artifact’s content, structure, and context complements the source document’s bibliographic description~\citep{gilliland2008}. Existing metadata vocabularies may provide applicable terms, but an artifact class may still require a dedicated profile that selects, supplements, constrains, and documents those terms for operational use~\citep{greenberg2005,coyle2009applicationprofiles}.
 
@@ -118,7 +118,7 @@ Table~\ref{tab:positioning} summarizes the methodological contributions adopted 
         \midrule
         Metadata standards and application-profile guidance & Reuse, constraint, and documentation of established terms & Descriptive requirements are first derived from artifacts before standards-informed refinement \\
         LLMs4SchemaDiscovery & Human-in-the-loop schema discovery and refinement & Scientific text input and direct mutation of an evolving schema \\
-        Ding et al. ontology study & Benefits of human input and stage-dependent LLM performance & Evaluation of classical ontology stages in a healthcare case \\
+        Ding et al. ontology study & Increasing expert responsibility during formalization & Evaluation of classical ontology stages in a healthcare case \\
         NeOn-GPT and Extended NeOn-GPT & Staged construction, reuse, verification, and repair & Formal ontology as the endpoint \\
         OntoGenix & Structured, multi-stage dataset-to-ontology workflow & Structured dataset input and ontology, mappings, and knowledge graph outputs \\
         EDC and the KG-construction survey & Open discovery, definition, canonicalization, and schema induction & Primary orientation toward knowledge graph construction \\
