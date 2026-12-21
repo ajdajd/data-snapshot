@@ -45,7 +45,7 @@ Developing an operational metadata schema for an emerging multimodal artifact cl
 
 \section{Introduction}
 
-Metadata provides the descriptive foundation that enables digital resources to be organized, discovered, exchanged, and reused~\citep{gilliland2008}. Well-designed metadata schemas support consistent annotation, interoperability, retrieval, provenance tracking, and downstream analytical workflows across heterogeneous information systems~\citep{metadatainteroperability2006}. For mature domains, such schemas typically emerge through years of community collaboration, iterative refinement, and the gradual convergence of expert knowledge into widely adopted metadata standards~\citep{caplan2003}.
+Metadata provides the descriptive foundation that enables digital resources to be organized, discovered, exchanged, and reused~\citep{gilliland2008}. Metadata schemas can support consistent annotation, interoperability, and retrieval across information systems~\citep{metadatainteroperability2006}. Provenance metadata can document the origins and context of resources used in downstream analytical workflows~\citep{gilliland2008}. For mature domains, such schemas typically emerge through years of community collaboration, iterative refinement, and the gradual convergence of expert knowledge into widely adopted metadata standards~\citep{caplan2003}.
 
 Recent advances in document understanding and multimodal information systems have made it increasingly feasible to extract data artifacts such as statistical tables, charts, maps, dashboards, and monitoring frameworks from documents~\citep{wang2025,dy2026}. These artifacts can be indexed, retrieved, and managed individually while retaining their relationship to the source document. Metadata about their descriptive or analytical content, structure, and context complements the source document's bibliographic description~\citep{gilliland2008}. Existing metadata vocabularies may provide applicable terms, but an artifact class may still require a dedicated profile that selects, supplements, constrains, and documents those terms for operational use~\citep{greenberg2005,coyle2009applicationprofiles}.
 
@@ -87,7 +87,7 @@ LLM-assisted ontology learning provides a second methodological foundation. LLMs
 
 Together, these studies show how LLMs can support progressively more formal knowledge-representation tasks, from term typing and taxonomy construction to ontology reuse, verification, and repair.
 
-\cite{ding2026ontology} find that expert involvement becomes increasingly important as ontology work progresses from term extraction toward hierarchy and relation specification. \cite{li2026ontologyreview} similarly identify broad use of LLMs across ontology-engineering activities alongside limited human evaluation and inconsistent validation practices. These findings support assigning exploratory discovery and abstraction to the LLM while retaining human responsibility for conceptual boundaries, consolidation decisions, and operational schema design.
+\cite{ding2026ontology} find that human input improves output quality and that the LLM performs better in early conceptualization than in later formalization. \cite{li2026ontologyreview} identify broad use of LLMs across ontology-engineering activities alongside inconsistent task definitions and evaluation practices. These findings support assigning exploratory discovery and abstraction to the LLM while retaining human responsibility for conceptual boundaries, consolidation decisions, and operational schema design.
 
 Beyond formal ontologies, knowledge organization systems such as taxonomies and thesauri provide structured vocabularies for organizing and describing information resources. These systems can represent hierarchical and associative relationships between concepts, as well as their preferred and alternative labels. The W3C Simple Knowledge Organization System (SKOS) provides a common model for representing and sharing such vocabularies~\citep{miles2009skos}.  One example is the European Language Social Science Thesaurus (ELSST), a multilingual thesaurus published by CESSDA and its service providers to support data discovery in the social sciences~\citep{cessda2026elsst}.
 
@@ -517,7 +517,7 @@ Standards-informed refinement produced the final Data Snapshot Metadata Schema w
     \end{tabular}
 \end{table}
 
-Appendix~\ref{appendix:schema} presents the complete flat v1.1.2 reference specification, and Appendix~\ref{appendix:sample_metadata} provides three data snapshots with sample metadata records.
+Appendix~\ref{appendix:schema} presents the complete standards-informed flat schema reference, and Appendix~\ref{appendix:sample_metadata} provides three data snapshots with sample metadata records.
 
 The resulting schema, intermediate knowledge artifacts, held-out validation evidence, standards crosswalk, and human decision record document one complete execution of the methodology. The following section examines the contribution of each semantic transformation.
 
@@ -573,7 +573,7 @@ The 3,041 observations corresponded to 833 unique candidate metadata fields afte
 
 Inspection of these singleton fields revealed that much of the apparent diversity arose from lexical variation rather than fundamentally different semantics. Semantically related concepts frequently appeared under different names, levels of abstraction, or contextual interpretations, including variations in aggregation terminology, administrative boundary descriptions, and indicator naming conventions. Consequently, the long tail reflects both genuine semantic diversity and the absence of early vocabulary normalization.
 
-The discovered vocabulary also continued to expand throughout the development collection (Figure~\ref{fig:vocabulary_growth}). Even after all 210 development snapshots had been analyzed, each additional snapshot introduced an average of approximately four previously unseen candidate metadata fields. Repeated random shuffling of the dataset produced nearly identical accumulation curves, indicating that the continued growth was not an artifact of processing order.
+The number of unique candidate field names continued to grow through the end of the development collection (Figure~\ref{fig:vocabulary_growth}), from 797 after 200 snapshots to 833 after 210. Each snapshot after the first introduced an average of approximately four previously unseen candidate field names. Repeated random shuffling of the dataset produced nearly identical accumulation curves, indicating that the continued growth was not an artifact of processing order.
 
 Within the development collection, the discovered vocabulary continued to expand without evidence of saturation. This pattern did not establish that each new field name represented a new metadata requirement. Instead, it showed why the accumulated observations required a subsequent transformation that could distinguish lexical variation from meaningful conceptual distinctions.
 
@@ -1176,7 +1176,7 @@ The complete system and user prompts, structured-output definitions, and executa
 \section{Appendix: Held-out schema validation implementation}
 \label{appendix:schema_validation}
 
-This appendix documents the two schema-validation exercises applied to the same 202 snapshots held out from metadata discovery through initial schema design and then used for held-out schema validation. The version identifiers and field names in this appendix describe the frozen artifacts and structured outputs used during execution and are therefore retained for reproducibility. Both exercises evaluated one snapshot per request using the snapshot image, the complete frozen schema, and available source-document metadata. Neither exercise permitted the model to revise the schema or accept a proposed field.
+The two schema-validation exercises used the same collection of 202 snapshots, which had been held out from metadata discovery through initial schema design. Twelve snapshots from this collection were used to calibrate the Validation 1 prompt, after which the final validation instrument was applied to all 202 snapshots. Both exercises assessed one snapshot per request using the snapshot image, the complete frozen schema, and available source-document metadata. Neither exercise permitted the model to revise the schema or accept a proposed field. Schema version identifiers and structured-output field names are retained in this appendix for reproducibility.
 
 \subsection{Validation 1: Open residual discovery}
 
@@ -1313,7 +1313,7 @@ Table~\ref{tab:standards_sources} records the authoritative sources used in the 
         Schema.org & Schema.org vocabulary and term pages~\citep{schemaorg2026} & Version not recorded; verified/accessed 2026-09-23 & Cross-domain resource, dataset, and measurement properties \\
         DCAT & Data Catalog Vocabulary (DCAT) 3~\citep{albertoni2024dcat3} & W3C Recommendation dated 2024-08-22 & Catalog, spatial, and temporal description \\
         SDMX & SDMX technical standards and cross-domain concepts~\citep{sdmx2025standards} & Version 3.1, released May 2025 & Statistical dimensions, frequency, time, and units \\
-        DDI & DDI Lifecycle and controlled vocabularies~\citep{ddi2020lifecycle33} & Lifecycle 3.3; documentation dated 2020-01-15 & Variables, universe, categories, geography, collection, and summary statistics \\
+        DDI & DDI Lifecycle and controlled vocabularies~\citep{ddi2020lifecycle33} & Lifecycle 3.3, released 2020-04-15; XML documentation dated 2020-01-15 & Variables, universe, categories, geography, collection, and summary statistics \\
         PROV-O & PROV-O: The PROV Ontology~\citep{lebo2013provo} & W3C Recommendation dated 2013-04-30 & Derivation and attribution provenance \\
         JATS & Journal Publishing Tag Set 1.3~\citep{niso2021jats13} & Approved 2021-06-10 & Figure labels, captions, and groups \\
         SKOS & SKOS Simple Knowledge Organization System Reference~\citep{miles2009skos} & W3C Recommendation dated 2009-08-18 & Concepts, labels, schemes, and mappings \\
@@ -1333,7 +1333,7 @@ The proposed mappings and refinements were then reviewed against the artifact ev
 \section{Appendix: Data Snapshot Metadata Schema}
 \label{appendix:schema}
 
-This appendix provides a typeset reference for the Data Snapshot Metadata Schema v1.1.2, the standards-informed flat specification produced by the case study. Its 37 metadata fields describe individual data snapshots as defined in Section~\ref{sec:data_snapshots}. The research repository preserves the original Markdown specification as the authoritative historical artifact.
+This appendix provides a typeset reference for the Data Snapshot Metadata Schema, the standards-informed flat specification produced by the case study. Its 37 metadata fields describe individual data snapshots as defined in Section~\ref{sec:data_snapshots}. The research repository preserves the original Markdown specification as the authoritative historical artifact.
 
 \subsection*{Scope}
 
@@ -1369,7 +1369,7 @@ All fields are simple elements containing text values. Fields with a cardinality
     >{\centering\arraybackslash}p{0.12\linewidth}
     >{\RaggedRight\arraybackslash}p{0.27\linewidth}
     >{\RaggedRight\arraybackslash}p{\dimexpr0.38\linewidth-6\tabcolsep\relax}@{}}
-\caption{Field reference for the Data Snapshot Metadata Schema v1.1.2.}\\
+\caption{Field reference for the Data Snapshot Metadata Schema.}\\
 \toprule
 \textbf{Label and key} & \textbf{Cardinality} & \textbf{Definition} & \textbf{Standards and usage guidance} \\
 \midrule
