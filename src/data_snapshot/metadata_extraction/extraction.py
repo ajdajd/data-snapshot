@@ -1,4 +1,4 @@
-"""Extract Schema v1.4 metadata from one data snapshot image."""
+"""Extract Schema v1.5 metadata from one data snapshot image."""
 
 from __future__ import annotations
 
@@ -113,7 +113,7 @@ class ExtractionResult:
     Attributes
     ----------
     metadata : DataSnapshotMetadata | None
-        Validated Schema v1.4 metadata, or ``None`` after a failure.
+        Validated Schema v1.5 metadata, or ``None`` after a failure.
     model : str | None
         Requested model, if the configuration loaded successfully.
     response_id : str | None
@@ -191,7 +191,7 @@ def extract_metadata(
     include_schema_reference: bool = False,
     extraction_profile: _ExtractionProfile = "full",
 ) -> ExtractionResult:
-    """Extract validated Schema v1.4 metadata from one snapshot image.
+    """Extract validated Schema v1.5 metadata from one snapshot image.
 
     Only the image and package prompts are sent to the model. Filenames,
     directory names, and source-document metadata are not included.
@@ -282,6 +282,8 @@ def extract_metadata(
         if not isinstance(raw_output, str) or not raw_output:
             raise ValueError("Structured output was missing or incomplete.")
         metadata = DataSnapshotMetadata.model_validate_json(raw_output)
+        if metadata.idno is not None or metadata.curator_notes is not None:
+            raise ValueError("Image extraction cannot populate idno or curator_notes.")
         return ExtractionResult(
             metadata=metadata,
             model=model,
@@ -499,6 +501,8 @@ def _response_format(
     if schema_example_mode not in _SCHEMA_EXAMPLE_MODES:
         raise ValueError(f"Unknown schema example mode: {schema_example_mode}")
     canonical_schema = DataSnapshotMetadata.model_json_schema(mode="validation")
+    del canonical_schema["properties"]["idno"]
+    del canonical_schema["properties"]["curator_notes"]
     _apply_extraction_profile(canonical_schema, extraction_profile)
     if schema_example_mode != "none":
         _append_schema_examples_to_descriptions(
@@ -510,9 +514,9 @@ def _response_format(
     return {
         "type": "json_schema",
         "name": (
-            "data_snapshot_metadata_v1_4"
+            "data_snapshot_metadata_v1_5"
             if extraction_profile == "full"
-            else "data_snapshot_metadata_v1_4_source_first"
+            else "data_snapshot_metadata_v1_5_source_first"
         ),
         "strict": True,
         "schema": schema,
@@ -539,7 +543,7 @@ def _production_user_prompt(
             indent=2,
         )
         schema_section = (
-            "## Model-facing Schema v1.4 reference\n\n"
+            "## Model-facing Schema v1.5 reference\n\n"
             "Use this schema as field-level extraction guidance. The API response "
             "format remains the authoritative output contract.\n\n"
             f"```json\n{schema}\n```"

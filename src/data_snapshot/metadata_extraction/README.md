@@ -1,6 +1,6 @@
 # Data Snapshot Metadata Extraction
 
-Extract semantic Schema v1.4 metadata from an individual data snapshot image.
+Extract semantic Schema v1.5 metadata from an individual data snapshot image.
 The extractor uses the canonical Pydantic model as its response contract and
 validates every completed structured output before returning it.
 

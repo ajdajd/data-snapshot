@@ -1,4 +1,4 @@
-"""Tests for Data Snapshot Metadata Schema v1.4."""
+"""Tests for Data Snapshot Metadata Schema v1.5."""
 
 from __future__ import annotations
 
@@ -297,7 +297,7 @@ def test_visualization_fallback_distinguishes_source_only_from_unknown() -> None
 
     description = DataSnapshotMetadata.model_fields["visualization_types"].description
     assert description is not None
-    assert "return `null`; do not force a match" in description
+    assert "Return `null`" in description
 
 
 def test_composite_visualizations_include_overall_and_component_types() -> None:
@@ -310,7 +310,45 @@ def test_composite_visualizations_include_overall_and_component_types() -> None:
     ] in examples
     description = DataSnapshotMetadata.model_fields["visualization_types"].description
     assert description is not None
-    assert "Types are not mutually exclusive" in description
+    assert "Types may coexist" in description
+
+
+def test_vocabulary_guide_matches_normalized_values() -> None:
+    """Keep the published guide in sync and preserve all v1.4 codes."""
+    docs = Path(__file__).resolve().parents[1] / "docs"
+    previous = json.loads(
+        (docs / "schema_v1.4/data_snapshot_metadata_schema_v1.4.schema.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    guide = (docs / "schema_v1.5/visualization-vocabulary.md").read_text(encoding="utf-8")
+    documented = re.findall(r"^\| `(\w+)` \|", guide, re.MULTILINE)
+    values = {term.value for term in metadata_models.VisualizationTypeValue}
+    previous_values = set(previous["$defs"]["VisualizationTypeValue"]["enum"])
+    assert previous_values <= values
+    assert values - previous_values == {"flow_map", "population_pyramid", "sankey_diagram"}
+    assert len(documented) == len(values)
+    assert set(documented) == values
+
+
+def test_cataloging_fields_are_optional_and_distinct_from_source_metadata() -> None:
+    """Round-trip hand-authored values alongside source-visible fields."""
+    payload = {
+        "idno": "000123",
+        "document_label": "Figure 3",
+        "curator_notes": ["Verified the period against the source document."],
+        "interpretive_notes": ["Reported figures are provisional."],
+    }
+    record = DataSnapshotMetadata.model_validate(payload)
+    assert record.model_dump(mode="json", exclude_none=True) == payload
+    for invalid in (
+        {"idno": 123},
+        {"idno": " "},
+        {"curator_notes": []},
+        {"curator_notes": [" "]},
+    ):
+        with pytest.raises(ValidationError):
+            DataSnapshotMetadata.model_validate(invalid)
 
 
 def test_iso3_country_code_replaces_v12_alpha2_field() -> None:
@@ -696,8 +734,8 @@ def test_generation_is_deterministic_and_matches_written_files(tmp_path: Path) -
     assert first_markdown == render_markdown_reference()
     schema = json.loads(first_json)
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
-    assert schema["x-schema-version"] == "1.4"
-    assert len(schema["properties"]) == 20
+    assert schema["x-schema-version"] == "1.5"
+    assert len(schema["properties"]) == 22
     assert schema["properties"]["title"]["x-standards"]
     assert "source_document_title" not in first_json
     assert "<!-- Generated from DataSnapshotMetadata." in first_markdown
@@ -725,7 +763,7 @@ def test_serialized_schema_is_cached_for_repeated_use() -> None:
     assert serialize_metadata_schema.cache_info().hits == 1
     assert schema_generation._metadata_schema.cache_info().misses == 1
     assert schema_generation._metadata_schema.cache_info().hits == 2
-    assert json.loads(first)["x-schema-version"] == "1.4"
+    assert json.loads(first)["x-schema-version"] == "1.5"
 
 
 @pytest.mark.parametrize(
@@ -1128,6 +1166,7 @@ def test_reference_groups_snapshot_fields_and_nests_referenced_types() -> None:
             "Analytical and methodological context",
             ("analysis_methods", "data_collection_methods"),
         ),
+        ("Cataloging and curation", ("idno", "curator_notes")),
     )
     assert re.findall(r"^### (.+)$", snapshot_section, flags=re.MULTILINE) == [
         name for name, _ in modules

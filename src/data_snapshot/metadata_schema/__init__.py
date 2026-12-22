@@ -1,4 +1,4 @@
-"""Expose the canonical Data Snapshot Metadata Schema v1.4 API."""
+"""Expose the canonical Data Snapshot Metadata Schema v1.5 API."""
 
 from data_snapshot.metadata_schema.models import (
     AnalyticalRole,

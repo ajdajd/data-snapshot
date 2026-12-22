@@ -1,4 +1,4 @@
-"""Tests for the Schema v1.4 single-snapshot metadata extractor."""
+"""Tests for the Schema v1.5 single-snapshot metadata extractor."""
 
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ def _write_config(path: Path, **overrides: object) -> None:
     config: dict[str, object] = {
         "model": "gpt-5.6-luna",
         "service_tier": "flex",
-        "prompt_cache_key": "metadata-extraction-v1-4",
+        "prompt_cache_key": "metadata-extraction-v1-5",
     }
     config.update(overrides)
     path.write_text(json.dumps(config), encoding="utf-8")
@@ -52,7 +52,7 @@ def test_default_config_uses_luna_flex_and_prompt_caching() -> None:
     assert config["model"] == "gpt-5.6-luna"
     assert config["max_output_tokens"] == 25000
     assert config["service_tier"] == "flex"
-    assert config["prompt_cache_key"] == "metadata-extraction-v1-4"
+    assert config["prompt_cache_key"] == "metadata-extraction-v1-5"
     assert config["reasoning"] == {"effort": "medium"}
 
 
@@ -90,6 +90,7 @@ def test_extract_metadata_uses_pydantic_and_snapshot_only(tmp_path: Path) -> Non
     response_format = responses.request["text"]["format"]
     assert response_format["strict"] is True
     output_schema = response_format["schema"]
+    assert {"idno", "curator_notes"}.isdisjoint(output_schema["properties"])
     serialized_schema = json.dumps(output_schema)
     for unsupported in ("allOf", "else", "if", "not", "then"):
         assert f'"{unsupported}"' not in serialized_schema
@@ -105,7 +106,7 @@ def test_extract_metadata_uses_pydantic_and_snapshot_only(tmp_path: Path) -> Non
         elif isinstance(value, list):
             pending.extend(value)
     assert responses.request["service_tier"] == "flex"
-    assert responses.request["prompt_cache_key"] == "metadata-extraction-v1-4"
+    assert responses.request["prompt_cache_key"] == "metadata-extraction-v1-5"
     request_input = responses.request["input"]
     system_text = request_input[0]["content"][0]["text"]
     assert "Before returning, re-scan the image" in system_text
@@ -119,11 +120,28 @@ def test_extract_metadata_uses_pydantic_and_snapshot_only(tmp_path: Path) -> Non
     assert image_path.name not in prompt_text
     user_text = request_input[1]["content"][0]["text"]
     assert "## Field-boundary guidance" in user_text
-    assert "## Model-facing Schema v1.4 reference" not in user_text
+    assert "## Model-facing Schema v1.5 reference" not in user_text
     assert json.dumps(output_schema, ensure_ascii=False, indent=2) not in user_text
     assert request_input[1]["content"][1]["image_url"].startswith(
         "data:image/png;base64,"
     )
+
+
+def test_extract_metadata_rejects_populated_catalog_fields(tmp_path: Path) -> None:
+    """Reject downstream fields even if a provider ignores the response schema."""
+    image_path = tmp_path / "figure.png"
+    config_path = tmp_path / "config.json"
+    _write_image(image_path)
+    _write_config(config_path)
+    for payload in ({"idno": "made-up"}, {"curator_notes": ["Invented note"]}):
+        response = SimpleNamespace(output_text=json.dumps(payload))
+        result = extract_metadata(
+            image_path,
+            config_path=config_path,
+            client=SimpleNamespace(responses=FakeResponses(response)),
+        )
+        assert result.metadata is None
+        assert result.error == "Image extraction cannot populate idno or curator_notes."
 
 
 def test_extract_metadata_returns_api_failure_details(tmp_path: Path) -> None:
@@ -242,7 +260,7 @@ def test_extract_metadata_can_omit_user_prompt_schema_reference(
     assert responses.request is not None
     user_text = responses.request["input"][1]["content"][0]["text"]
     response_format = responses.request["text"]["format"]
-    assert "## Model-facing Schema v1.4 reference" not in user_text
+    assert "## Model-facing Schema v1.5 reference" not in user_text
     assert "{{MODEL_FACING_SCHEMA_SECTION}}" not in user_text
     assert response_format == _response_format()
 
@@ -337,7 +355,7 @@ def test_extract_metadata_can_use_source_first_profile(tmp_path: Path) -> None:
     assert result.metadata == metadata
     assert responses.request is not None
     response_format = responses.request["text"]["format"]
-    assert response_format["name"] == "data_snapshot_metadata_v1_4_source_first"
+    assert response_format["name"] == "data_snapshot_metadata_v1_5_source_first"
     assert set(response_format["schema"]["$defs"]["Place"]["properties"]) == {
         "source_text"
     }

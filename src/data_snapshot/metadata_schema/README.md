@@ -1,12 +1,11 @@
-# Data Snapshot Metadata Schema v1.4
+# Data Snapshot Metadata Schema v1.5
 
 Pydantic models for the semantic metadata of a data snapshot: a table, chart,
 map, dashboard, or composite figure extracted from a document.
 
-`DataSnapshotMetadata` is the canonical Python representation. It preserves
-the approved 35 metadata concepts through 20 optional top-level fields and
-nested value models. JSON Schema and the human-readable field reference are
-generated from these models.
+`DataSnapshotMetadata` is the canonical Python representation. It has 22
+optional top-level fields, including the two fields used for cataloging and
+curation. The models generate the JSON Schema and field reference.
 
 Field examples are stored in Pydantic `Field(examples=...)` metadata and included
 in both generated representations. They illustrate individual values and nested
@@ -95,14 +94,24 @@ when the snapshot supports both meanings. `iso3_code` stores an ISO 3166-1
 alpha-3 country code such as `PHL`; World Bank aggregate and region codes do not
 belong in that field.
 
-Parent-document metadata is managed separately; `source_document_title` is not
-a v1.4 field. The models represent metadata, not extracted numerical observations.
+Manage parent-document metadata separately from the snapshot record.
+
+### Cataloging and curation
+
+- `idno` is an optional string assigned by the catalog to identify the
+  snapshot record. Catalogs manage assignment and uniqueness. Use
+  `document_label` for a printed label such as “Figure 3”.
+- `curator_notes` is an optional list of notes entered during human review.
+  Use `interpretive_notes` for statements transcribed from the snapshot.
+
+The image extractor leaves both fields unset. Existing v1.4 records can be
+validated as v1.5 without adding them.
 
 ## Developer notes
 
-- `visualization_types`: record `composite_figure` and the identifiable
-  component types for a composite artifact. Schema v1.4 does not encode which
-  component belongs to which panel or the panel count.
+- Record `composite_figure` and the identifiable component types for a composite
+  artifact. See the [visualization vocabulary](../../../docs/schema_v1.5/visualization-vocabulary.md)
+  for the recommended codes and selection guidance.
 
 ## Validating input
 
@@ -184,7 +193,7 @@ structure and membership in local enum vocabularies; it does not infer mappings.
 
 ## External registry validation
 
-Schema v1.4 validates the syntax and relationships of external codes and tags,
+Schema v1.5 validates the syntax and relationships of external codes and tags,
 but it does not perform registry membership checks or offline normalization. A
 well-formed but unassigned value can therefore pass Pydantic validation. The
 planned deterministic normalization stage remains downstream work; it is not
@@ -247,8 +256,8 @@ uv run --no-sync python -m data_snapshot.metadata_schema.generation
 
 This overwrites the generated files:
 
-- [JSON Schema](../../../docs/schema_v1.4/data_snapshot_metadata_schema_v1.4.schema.json)
-- [Field reference](../../../docs/schema_v1.4/schema_reference_v1.4.md)
+- [JSON Schema](../../../docs/schema_v1.5/data_snapshot_metadata_schema_v1.5.schema.json)
+- [Field reference](../../../docs/schema_v1.5/schema_reference_v1.5.md)
 
 Check whether they match the models without writing files, in a **WSL terminal
 or PowerShell**:
@@ -263,7 +272,6 @@ output paths. Import these helpers from `data_snapshot.metadata_schema.generatio
 
 ## Further reading
 
-- [Field reference](../../../docs/schema_v1.4/schema_reference_v1.4.md): generated types, constraints, enums, and mappings.
 - [Schema v1.4 change report](../../../docs/schema_v1.4/schema_v1.4_change_report.md): changes derived from Batch 1 annotation.
 - [Schema v1.3 change report](../../../docs/schema_v1.3/schema_v1.3_change_report.md): earlier decisions and expected extraction effects.
 

@@ -38,7 +38,7 @@ Source-document metadata is a separate concern.
 | Extraction Benchmarking | Evaluate detections, merge runs, filter predictions, and render comparisons | [Benchmarking guide](src/data_snapshot/evaluation/README.md) |
 | Schema Discovery | Reproduce the discovery, validation, and schema-evolution research | [Schema discovery guide](notebooks/schema_discovery/README.md) |
 | Canonical Metadata Schema | Validate metadata and generate JSON Schema and field references | [Schema guide](src/data_snapshot/metadata_schema/README.md) |
-| Data Snapshot Metadata Extraction | Extract Schema v1.4 metadata from images and review gold records | [Metadata extraction guide](src/data_snapshot/metadata_extraction/README.md) |
+| Data Snapshot Metadata Extraction | Extract Schema v1.5 metadata from images and review gold records | [Metadata extraction guide](src/data_snapshot/metadata_extraction/README.md) |
 | Data Snapshot Reviewer | Propose data models, review extracted values, and export SDMX-JSON | [Local launch](docs/data_extraction/reviewer_workflow.md#launch-the-local-web-reviewer), [private Space deployment](docs/data_extraction/reviewer_workflow.md#publish-the-private-web-reviewer), [status and findings](docs/data_extraction/working_notebook.md), [technical reference](src/data_snapshot/structured_data_extraction/README.md) |
 | Source Document Metadata | Convert and normalize parent-document metadata for dataset publication | [Source metadata guide](src/data_snapshot/metadata/README.md) |
 | Research Notebooks | Run maintained notebooks and identify historical material | [Notebook guide](notebooks/README.md) |
@@ -68,8 +68,8 @@ this repository.
 
 - Workflow: [Schema discovery notebooks](notebooks/schema_discovery/README.md)
 - Schema versions: [`docs/schema_v1.2`](docs/schema_v1.2),
-  [`docs/schema_v1.3`](docs/schema_v1.3), and
-  [`docs/schema_v1.4`](docs/schema_v1.4)
+  [`docs/schema_v1.3`](docs/schema_v1.3), [`docs/schema_v1.4`](docs/schema_v1.4), and
+  [`docs/schema_v1.5`](docs/schema_v1.5)
 - Manuscript: [`docs/schema-discovery_manuscript`](docs/schema-discovery_manuscript/README.md)
 
 ## Installation

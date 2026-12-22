@@ -131,10 +131,21 @@ def test_edit_highlight_and_dirty_navigation_guard(tmp_path: Path) -> None:
     app.text_input(key="metadata_reviewer_widget:beta:title").set_value(
         "Reviewed beta"
     ).run()
+    app.text_input(key="metadata_reviewer_widget:beta:idno").set_value("000123").run()
+    app.button_group(key="metadata_reviewer_widget:beta:section").set_value(
+        "Context"
+    ).run()
+    app.text_area(key="metadata_reviewer_widget:beta:curator_notes[0]").set_value(
+        "Checked against the source document."
+    ).run()
     app.button(key="review_save").click().run()
 
     assert not app.exception
     assert json.loads(
         (gold / "unhcr" / "figure" / "beta.json").read_text(encoding="utf-8")
-    ) == {"title": "Reviewed beta"}
+    ) == {
+        "idno": "000123",
+        "title": "Reviewed beta",
+        "curator_notes": ["Checked against the source document."],
+    }
     assert generated_beta.read_bytes() == original_generated
