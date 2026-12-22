@@ -270,6 +270,18 @@ For in-memory output, `render_json_schema()` and `render_markdown_reference()`
 return strings. `write_schema_artifacts(json_path, markdown_path)` accepts custom
 output paths. Import these helpers from `data_snapshot.metadata_schema.generation`.
 
+To rebuild the [HTML reference](../../../docs/schema_v1.5/schema_reference_v1.5.html),
+generate the Markdown first, then run Pandoc from the repository root:
+
+```bash
+pandoc --from=gfm-tex_math_dollars --standalone --toc --toc-depth=3 \
+  --template=docs/schema_v1.5/schema_reference_template.html \
+  --lua-filter=docs/schema_v1.5/schema_reference_examples.lua \
+  --metadata 'title=Data Snapshot Metadata Schema v1.5' \
+  docs/schema_v1.5/schema_reference_v1.5.md \
+  --output=docs/schema_v1.5/schema_reference_v1.5.html
+```
+
 ## Further reading
 
 - [Schema v1.4 change report](../../../docs/schema_v1.4/schema_v1.4_change_report.md): changes derived from Batch 1 annotation.
